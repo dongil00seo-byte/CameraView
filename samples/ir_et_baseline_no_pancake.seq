@@ -1,0 +1,68 @@
+! CameraView Sample Code V .seq Prescription (Reference Baseline WITHOUT Pancake)
+! Same Oblique IR Eye-Tracking Camera geometry looking at Human Eye without Pancake elements
+! Used for Design A (With Pancake) vs Design B (No Pancake) distortion & Glint shift comparison
+!SENSOR 640 480 4.0
+!COAT_T IR_AR.MUL 0.992 0.992
+
+RDM; LEN
+TITLE 'Oblique IR ET Camera Baseline (No Pancake Lens, 850nm)'
+DIM M
+WL 850.0 940.0
+FNO 2.4
+XOB -14.0 0.0 14.0
+YOB -10.5 0.0 10.5
+
+! Surface 0: Human Eye reference plane (Z=0) -> same distance (35.0 mm) to IR camera break
+SO INF 35.0 AIR
+  SLB 'EYE_OBJECT_PLANE'
+
+! Coordinate Break: Identical Oblique IR ET Camera Pose
+S INF 0.5 AIR
+  SLB 'IR_CAM_COORD_BREAK'
+  DEC
+  XDE 3.8
+  YDE -10.5
+  ZDE 0.0
+  ADE 16.7
+  BDE 6.2
+  CDE 0.0
+
+! Identical 3-Element Compact IR Eye-Tracking Camera Lens (850nm, diffraction-limited)
+S -2.5000 0.90 NBK7
+  SLB 'IR_L1_FRONT'
+  CIR 3.5
+  CUM IR_AR.MUL
+
+S 4.5790 0.50 AIR
+  SLB 'IR_L1_BACK'
+  CIR 3.0
+  CUM IR_AR.MUL
+
+S INF 0.40 AIR
+  SLB 'IR_APERTURE_STOP'
+  STO
+  CIR 0.65
+
+S -54.7435 0.70 NSF11
+  SLB 'IR_L2_FRONT'
+  CIR 2.5
+  CUM IR_AR.MUL
+
+S -3.3611 0.50 AIR
+  SLB 'IR_L2_BACK'
+  CIR 2.5
+  CUM IR_AR.MUL
+
+S 17.3685 1.00 NBK7
+  SLB 'IR_L3_FRONT'
+  CIR 3.0
+  CUM IR_AR.MUL
+
+S -3.1152 5.1339 AIR
+  SLB 'IR_L3_BACK'
+  CIR 3.0
+  CUM IR_AR.MUL
+
+SI INF 0.0 AIR
+  SLB 'IR_CMOS_SENSOR'
+GO

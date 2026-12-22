@@ -1,0 +1,107 @@
+! CameraView Sample Code V .seq Prescription
+! Moohan-class XR HMD: Visible-Priority Aspheric Pancake Lens + Oblique IR Eye-Tracking Camera
+! Path: Human Eye (Object, finite conjugate) -> Oblique Pass through Pancake -> 3-Element IR ET Lens -> Sensor
+!SENSOR 640 480 4.0
+!COAT_T AR_VIS_IR.MUL 0.985 0.985
+!COAT_T HM_5050_IR88.MUL 0.880 0.900
+!COAT_T QWP_IR92.MUL 0.920 0.930
+!COAT_T RP_VIS_IR85.MUL 0.850 0.880
+!COAT_T IR_AR.MUL 0.992 0.992
+
+RDM; LEN
+TITLE 'Moohan-Class Oblique IR ET Camera Through Visible-Priority Pancake Lens (850nm)'
+DIM M
+WL 850.0 940.0
+FNO 2.4
+XOB -14.0 0.0 14.0
+YOB -10.5 0.0 10.5
+
+! Surface 0: Human Eye reference plane (cornea vertex at Z=0)
+SO INF 16.0 AIR
+  SLB 'EYE_OBJECT_PLANE'
+
+! --- Visible-Priority Pancake Lens Assembly (centered on Display/Eye Axis) ---
+! Surface 1: Pancake L1 Front (eye-facing curved aspheric meniscus, visible-optimized)
+S 45.0 3.0 PMMA
+  SLB 'PANCAKE_L1_EYE_FRONT'
+  ASP
+  K -0.40
+  A 2.8e-6
+  B -8.0e-10
+  CIR 26.0
+  CUM AR_VIS_IR.MUL
+
+! Surface 2: Pancake L1 Back (Half-Mirror 50/50 visible coating, ~88% scalar IR transmission)
+S 72.0 2.6 AIR
+  SLB 'PANCAKE_L1_HALF_MIRROR'
+  CIR 26.0
+  CUM HM_5050_IR88.MUL
+
+! Surface 3: Pancake L2 Front (QWP + curved polycarbonate element, visible-optimized asphere)
+S -85.0 2.8 POLYCARB
+  SLB 'PANCAKE_L2_QWP_FRONT'
+  ASP
+  K 0.30
+  A -3.2e-6
+  B 1.0e-9
+  CIR 26.0
+  CUM QWP_IR92.MUL
+
+! Surface 4: Pancake L2 Back (Reflective Polarizer film, ~85% scalar IR transmission)
+S 125.0 10.6 AIR
+  SLB 'PANCAKE_L2_RP_BACK'
+  CIR 26.0
+  CUM RP_VIS_IR85.MUL
+
+! --- Coordinate Break: Oblique IR ET Camera Optical Axis (Behind Pancake, Lower-Nasal) ---
+! Camera vertex sits at (X=+3.8mm, Y=-10.5mm, Z=35.0mm), tilted obliquely toward Eye (0,0,0)
+S INF 0.5 AIR
+  SLB 'IR_CAM_COORD_BREAK'
+  DEC
+  XDE 3.8
+  YDE -10.5
+  ZDE 0.0
+  ADE 16.7
+  BDE 6.2
+  CDE 0.0
+
+! --- 3-Element Compact IR Eye-Tracking Camera Lens (850nm, diffraction-limited baseline) ---
+S -2.5000 0.90 NBK7
+  SLB 'IR_L1_FRONT'
+  CIR 3.5
+  CUM IR_AR.MUL
+
+S 4.5790 0.50 AIR
+  SLB 'IR_L1_BACK'
+  CIR 3.0
+  CUM IR_AR.MUL
+
+S INF 0.40 AIR
+  SLB 'IR_APERTURE_STOP'
+  STO
+  CIR 0.65
+
+S -54.7435 0.70 NSF11
+  SLB 'IR_L2_FRONT'
+  CIR 2.5
+  CUM IR_AR.MUL
+
+S -3.3611 0.50 AIR
+  SLB 'IR_L2_BACK'
+  CIR 2.5
+  CUM IR_AR.MUL
+
+S 17.3685 1.00 NBK7
+  SLB 'IR_L3_FRONT'
+  CIR 3.0
+  CUM IR_AR.MUL
+
+S -3.1152 5.1339 AIR
+  SLB 'IR_L3_BACK'
+  CIR 3.0
+  CUM IR_AR.MUL
+
+! Image Plane: IR ET CMOS Sensor (640x480 @ 4.0um = 2.56 x 1.92 mm)
+SI INF 0.0 AIR
+  SLB 'IR_CMOS_SENSOR'
+GO

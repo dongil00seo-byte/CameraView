@@ -1,0 +1,58 @@
+# CameraView — Oblique Pancake IR Eye-Tracking Real-Time Simulator
+
+**Phase 1 Prototype** implementing [PRD_Camera_View_Modeling_Simulation_v3.0.md](PRD_Camera_View_Modeling_Simulation_v3.0.md).
+
+Simulates how a **Visible-priority Pancake lens** degrades and distorts an **oblique, asymmetric IR Eye-Tracking (ET) camera view** of a **3D human eye illuminated by a 3D IR LED array (Purkinje P1 corneal Glints)** directly from Code V `.seq`/`.len` optical prescriptions.
+
+---
+
+## Architecture (PRD v3.0 Phase 1)
+
+1. **Stage 1 — Direct Code V `.seq`/`.len` Offline Characterization (`src/cameraview/seq_parser.py`, `raytrace_engine.py`, `codev_extractor.py`)**
+   - Parses real Code V `.seq` prescriptions (6-DOF `XDE/YDE/ZDE/ADE/BDE/CDE`, `DEC`/`DAR`, even aspheres `ASP/K/A..D`, NIR glass dispersion, `.mul` IR scalar coatings).
+   - **Two interchangeable backends**:
+     - `StandaloneRaytraceBackend`: Vectorized 3D skew ray tracer with Stop Ray Aiming (runs cross-platform with zero license).
+     - `CodeVComBackend`: Windows Code V 26 COM API (`CODEV.Application`) + native `FMA`/`PSF`/`TRA`/`IMS`/`GHO` macro generator for `.seq`/`.len`.
+   - **Two execution tiers + SHA-256 `.npz`/`.json` cache**:
+     - **Tier 1 (Fast Distortion)**: 2D asymmetric distortion LUT + RI/vignetting in `< 1s`.
+     - **Tier 2 (Full Optical)**: 2D asymmetric PSF grid (`11×11`) + **SVD/PCA basis compression (≥99.5% energy)** + 37-term Fringe Zernike OPD.
+2. **Stage 2A — Real-Time 3D Eye & IR LED Glint Renderer (`src/cameraview/eye_model.py`)**
+   - Parametric 3D eyeball, cornea, textured iris, variable pupil, eyelids, gaze Yaw/Pitch, Eyebox X/Y/Z.
+   - Configurable 3D IR LED array + exact analytical 3D Purkinje P1 corneal reflection solver aligned to the characterized optical **Entrance Pupil pose**.
+3. **Stage 2B — Real-Time Optical Post-Processing & Analyzer (`src/cameraview/optical_pipeline.py`, `svd_psf.py`)**
+   - 2D asymmetric backward distortion warping (PSF centroid LUT)
+   - SVD/PCA spatially-varying asymmetric PSF FFT convolution (PyTorch CUDA accelerated when available, SciPy FFT on CPU)
+   - Oblique RI / Pancake `.mul` IR transmission, detector aperture blur, optional IR CMOS shot/read noise
+   - Real-time Glint displacement (`px`), lost-Glint detection, and pupil contour tracking
+4. **FR-4 Verification Suite (`src/cameraview/verifier.py`)**
+   - Verifies SVD energy (≥99.5%), 2D pattern PSNR (≥40 dB) & SSIM, and real-ray vs pipeline Glint centroid error (≤0.5 px RMS).
+
+---
+
+## Quick Start
+
+```bash
+pip install -e ".[dev]"
+
+# 1. Run unit & FR-4 verification tests
+pytest
+
+# 2. Run FR-4 quantitative verification on the Moohan Pancake .seq sample
+cameraview verify samples/moohan_pancake_ir_et.seq
+
+# 3. Generate a 4-panel diagnostic image (Ideal Eye vs Pancake ET View, Distortion Field, 5x5 PSF Mosaic)
+cameraview simulate samples/moohan_pancake_ir_et.seq --gaze-yaw 8 --gaze-pitch -5 --out outputs/moohan_sim.png
+
+# 4. Export Windows Code V 26 FMA/PSF/TRA and IMS Ground Truth macros
+cameraview export-macro samples/moohan_pancake_ir_et.seq --out-dir outputs/codev_macros
+
+# 5. Export the self-contained 60fps interactive HTML simulator (Design A Pancake vs Design B Baseline)
+python3 scripts/export_interactive_viewer.py --out outputs/cameraview_interactive.html
+```
+
+---
+
+## Sample Prescriptions
+
+- `samples/moohan_pancake_ir_et.seq`: Visible-priority curved aspheric Pancake lens + oblique 3-element IR ET camera (`ADE 16.7°`, `BDE 6.2°`, `YDE -10.5 mm`, `XDE 3.8 mm`, 850 nm, `.mul` IR coatings).
+- `samples/ir_et_baseline_no_pancake.seq`: Identical oblique IR ET camera without the Pancake lens for instant Design A vs Design B distortion & Glint degradation benchmarking.

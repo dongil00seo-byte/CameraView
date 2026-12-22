@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cameraview"
+version = "0.1.0"
+description = "Real-time IR Eye-Tracking camera view simulator through oblique asymmetric Pancake lenses (Code V .seq/.len)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.12",
+    "pillow>=10.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "matplotlib>=3.8",
+]
+gpu = [
+    "torch>=2.2",
+]
+codev-win = [
+    "pywin32>=306; sys_platform == 'win32'",
+]
+
+[project.scripts]
+cameraview = "cameraview.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
