@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .cad_layout import extract_3d_mechanical_layout, save_cad_multiview_figure
 from .codev_extractor import CodeVComBackend, characterize_lens
 from .eye_model import EyeParams, default_ir_led_ring
 from .optical_pipeline import PipelineOptions, RealTimeOpticalPipeline
@@ -162,6 +163,13 @@ def main(argv: list[str] | None = None) -> int:
     p_mac.add_argument("lens", type=Path)
     p_mac.add_argument("--out-dir", type=Path, default=Path("outputs/codev_macros"))
 
+    p_cad = sub.add_parser("cad", help="Export 4-view 3D XYZ mechanical/optical CAD layout drawing")
+    p_cad.add_argument("lens", type=Path)
+    p_cad.add_argument("--wavelength", type=float, default=850.0)
+    p_cad.add_argument("--gaze-yaw", type=float, default=8.0)
+    p_cad.add_argument("--gaze-pitch", type=float, default=-5.0)
+    p_cad.add_argument("--out", type=Path, default=Path("outputs/moohan_cad.png"))
+
     args = parser.parse_args(argv)
 
     if args.cmd == "characterize":
@@ -229,6 +237,24 @@ def main(argv: list[str] | None = None) -> int:
         p1.write_text(char_macro, encoding="utf-8")
         p2.write_text(ims_macro, encoding="utf-8")
         print(f"Exported Code V 26 macros:\n  - {p1}\n  - {p2}")
+        return 0
+
+    if args.cmd == "cad":
+        system = parse_seq_file(args.lens)
+        eye = EyeParams(gaze_yaw_deg=args.gaze_yaw, gaze_pitch_deg=args.gaze_pitch)
+        layout = extract_3d_mechanical_layout(
+            system, wavelength_nm=args.wavelength, eye=eye, leds=default_ir_led_ring(8)
+        )
+        out = save_cad_multiview_figure(layout, args.out)
+        print(f"Saved 4-view 3D XYZ mechanical CAD drawing: {out}")
+        print("\nGlobal Eye-Frame Surface Coordinates (mm):")
+        print(f"{'Idx':>3}  {'Label':<24} {'X':>7} {'Y':>7} {'Z':>7}  {'CIR':>5}  {'Glass':<10} {'Coating'}")
+        for sf in layout.surface_frames:
+            ox, oy, oz = sf.origin_mm
+            print(
+                f"{sf.index:>3}  {sf.label:<24} {ox:>7.2f} {oy:>7.2f} {oz:>7.2f}  "
+                f"{sf.clear_aperture_mm:>5.2f}  {sf.glass:<10} {sf.coating}"
+            )
         return 0
 
     return 1

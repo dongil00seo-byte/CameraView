@@ -30,12 +30,12 @@ S INF 0.5 AIR
 ! Identical 3-Element Compact IR Eye-Tracking Camera Lens (850nm, diffraction-limited)
 S -2.5000 0.90 NBK7
   SLB 'IR_L1_FRONT'
-  CIR 3.5
+  CIR 1.65
   CUM IR_AR.MUL
 
 S 4.5790 0.50 AIR
   SLB 'IR_L1_BACK'
-  CIR 3.0
+  CIR 1.65
   CUM IR_AR.MUL
 
 S INF 0.40 AIR
@@ -45,22 +45,22 @@ S INF 0.40 AIR
 
 S -54.7435 0.70 NSF11
   SLB 'IR_L2_FRONT'
-  CIR 2.5
+  CIR 1.85
   CUM IR_AR.MUL
 
 S -3.3611 0.50 AIR
   SLB 'IR_L2_BACK'
-  CIR 2.5
+  CIR 1.85
   CUM IR_AR.MUL
 
 S 17.3685 1.00 NBK7
   SLB 'IR_L3_FRONT'
-  CIR 3.0
+  CIR 2.10
   CUM IR_AR.MUL
 
 S -3.1152 5.1339 AIR
   SLB 'IR_L3_BACK'
-  CIR 3.0
+  CIR 2.10
   CUM IR_AR.MUL
 
 SI INF 0.0 AIR

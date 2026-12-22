@@ -24,7 +24,10 @@ Simulates how a **Visible-priority Pancake lens** degrades and distorts an **obl
    - SVD/PCA spatially-varying asymmetric PSF FFT convolution (PyTorch CUDA accelerated when available, SciPy FFT on CPU)
    - Oblique RI / Pancake `.mul` IR transmission, detector aperture blur, optional IR CMOS shot/read noise
    - Real-time Glint displacement (`px`), lost-Glint detection, and pupil contour tracking
-4. **FR-4 Verification Suite (`src/cameraview/verifier.py`)**
+4. **3D XYZ Mechanical & Optical CAD View (`src/cameraview/cad_layout.py`)**
+   - Extracts exact global Eye-frame `(X, Y, Z)` mm coordinates for every `.seq` surface (Pancake L1/L2, tilted IR camera L1–L3, Aperture Stop, IR CMOS Sensor, 3D Eyeball, IR LED ring, and real traced 3D skew & Glint bounce rays).
+   - Generates 4-view engineering CAD drawings (3D Isometric, Y-Z Side, X-Z Top, X-Y Front) and feeds the interactive 3D orbitable HTML CAD viewer.
+5. **FR-4 Verification Suite (`src/cameraview/verifier.py`)**
    - Verifies SVD energy (≥99.5%), 2D pattern PSNR (≥40 dB) & SSIM, and real-ray vs pipeline Glint centroid error (≤0.5 px RMS).
 
 ---
@@ -34,19 +37,22 @@ Simulates how a **Visible-priority Pancake lens** degrades and distorts an **obl
 ```bash
 pip install -e ".[dev]"
 
-# 1. Run unit & FR-4 verification tests
+# 1. Run unit, CAD, and FR-4 verification tests
 pytest
 
-# 2. Run FR-4 quantitative verification on the Moohan Pancake .seq sample
+# 2. Export 4-view 3D XYZ mechanical & optical CAD drawing + surface coordinate table
+cameraview cad samples/moohan_pancake_ir_et.seq --out outputs/moohan_cad.png
+
+# 3. Run FR-4 quantitative verification on the Moohan Pancake .seq sample
 cameraview verify samples/moohan_pancake_ir_et.seq
 
-# 3. Generate a 4-panel diagnostic image (Ideal Eye vs Pancake ET View, Distortion Field, 5x5 PSF Mosaic)
+# 4. Generate a 4-panel diagnostic image (Ideal Eye vs Pancake ET View, Distortion Field, 5x5 PSF Mosaic)
 cameraview simulate samples/moohan_pancake_ir_et.seq --gaze-yaw 8 --gaze-pitch -5 --out outputs/moohan_sim.png
 
-# 4. Export Windows Code V 26 FMA/PSF/TRA and IMS Ground Truth macros
+# 5. Export Windows Code V 26 FMA/PSF/TRA and IMS Ground Truth macros
 cameraview export-macro samples/moohan_pancake_ir_et.seq --out-dir outputs/codev_macros
 
-# 5. Export the self-contained 60fps interactive HTML simulator (Design A Pancake vs Design B Baseline)
+# 6. Export the self-contained 60fps interactive 3D CAD + Phase 1 HTML simulator
 python3 scripts/export_interactive_viewer.py --out outputs/cameraview_interactive.html
 ```
 
