@@ -89,15 +89,60 @@ def pack_lens_for_interactive_cad(seq_path: Path) -> dict:
         for e in layout.elements
     ]
     rays = []
+    vis_rays = []
     for rp in layout.ray_paths:
+        pts_rounded = [[round(float(v), 2) for v in pt] for pt in rp.points_xyz]
         if rp.group == "chief":
-            rays.append({"c": rp.color_hint, "g": "chief", "p": [[round(float(v), 2) for v in pt] for pt in rp.points_xyz]})
+            rays.append({"c": rp.color_hint, "g": "chief", "p": pts_rounded})
         elif rp.group == "marginal" and rp.label == "Center (0, 0)":
-            rays.append({"c": "#7dd3fc", "g": "marg", "p": [[round(float(v), 2) for v in pt] for pt in rp.points_xyz]})
+            rays.append({"c": "#7dd3fc", "g": "marg", "p": pts_rounded})
+        elif rp.group == "vis_folded":
+            vis_rays.append({"c": rp.color_hint, "lbl": rp.label, "p": pts_rounded})
+
+    films = []
+    for flm in layout.optical_films:
+        # Subsample curves cleanly to keep JSON compact while preserving smooth 3D arcs
+        yz_pts = [[round(float(v), 2) for v in pt] for pt in flm.yz_curve_xyz[::2]]
+        if not np.allclose(flm.yz_curve_xyz[-1], flm.yz_curve_xyz[::2][-1]):
+            yz_pts.append([round(float(v), 2) for v in flm.yz_curve_xyz[-1]])
+        xz_pts = [[round(float(v), 2) for v in pt] for pt in flm.xz_curve_xyz[::2]]
+        if not np.allclose(flm.xz_curve_xyz[-1], flm.xz_curve_xyz[::2][-1]):
+            xz_pts.append([round(float(v), 2) for v in flm.xz_curve_xyz[-1]])
+        rim_pts = [[round(float(v), 2) for v in pt] for pt in flm.rim_xyz[::2]]
+        films.append(
+            {
+                "tag": flm.short_tag,
+                "name": flm.name,
+                "col": flm.color_hint,
+                "z": round(float(flm.z_mm), 2),
+                "ca": round(float(flm.clear_aperture_mm), 2),
+                "yz": yz_pts,
+                "xz": xz_pts,
+                "rim": rim_pts,
+            }
+        )
+
+    disp = (
+        [[round(float(v), 2) for v in pt] for pt in layout.display_corners_xyz]
+        if layout.display_corners_xyz is not None
+        else None
+    )
+    pk_els = [e for e in layout.elements if e.category == "pancake"]
+    pk_z_range = (
+        [
+            round(float(min(e.front_frame.origin_mm[2] for e in pk_els)), 2),
+            round(float(max(e.back_frame.origin_mm[2] for e in pk_els)), 2),
+        ]
+        if pk_els
+        else None
+    )
+    cb_surf = next((s for s in system.surfaces if s.has_decenter), None)
+    ir_tilt = [round(cb_surf.ade, 2), round(cb_surf.bde, 2)] if cb_surf else [0.0, 0.0]
 
     ep = arch.metadata.entrance_pupil
     return {
         "filename": seq_path.name,
+        "title": system.title,
         "ep": {
             "pos": [round(v, 3) for v in ep.position_mm],
             "fwd": [round(v, 4) for v in ep.forward_dir],
@@ -124,6 +169,13 @@ def pack_lens_for_interactive_cad(seq_path: Path) -> dict:
             "surfs": surfs,
             "els": els,
             "rays": rays,
+            "vis_rays": vis_rays,
+            "films": films,
+            "disp": disp,
+            "has_folded": layout.has_folded_pancake,
+            "pk_z": pk_z_range,
+            "pk_count": len(pk_els),
+            "ir_tilt": ir_tilt,
             "ir_vtx": [round(v, 2) for v in layout.ir_cam_vertex_xyz],
             "sen_c": [round(v, 2) for v in layout.sensor_center_xyz],
         },

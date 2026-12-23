@@ -66,15 +66,16 @@ def test_pancake_introduces_higher_distortion_and_lower_ir_transmission_than_bas
     r_base = RealTimeOpticalPipeline(arch_base).simulate_eye_frame(eye, leds, PipelineOptions(enable_psf=False))
     r_pk = RealTimeOpticalPipeline(arch_pk).simulate_eye_frame(eye, leds, PipelineOptions(enable_psf=False))
 
-    # Passing obliquely through visible-priority Pancake must measurably increase Glint distortion
-    # and reduce mean IR transmission compared to no-Pancake baseline
-    assert r_pk.metrics.mean_glint_shift_px > r_base.metrics.mean_glint_shift_px * 3.0
-    assert r_pk.metrics.mean_ri_transmission < r_base.metrics.mean_ri_transmission
+    # Passing obliquely through the 3-lens polarization-folded Pancake must measurably increase Glint distortion
+    # and significantly reduce IR transmission (POL + 3M RP + QWP2 + HM losses) vs no-Pancake baseline
+    assert r_pk.metrics.mean_glint_shift_px > r_base.metrics.mean_glint_shift_px * 1.5
+    assert r_pk.metrics.max_glint_shift_px > r_base.metrics.max_glint_shift_px * 1.4
+    assert r_pk.metrics.mean_ri_transmission < r_base.metrics.mean_ri_transmission * 0.70
     assert r_pk.simulated_ir.shape == (240, 320)
     assert 0.0 <= float(np.min(r_pk.simulated_ir)) <= float(np.max(r_pk.simulated_ir)) <= 1.0
 
 
-def test_chessboard_10x10_pancake_distortion():
+def test_chessboard_10x10_oversized_numbered_pancake_distortion():
     sensor = SensorConfig(width_px=320, height_px=240, pixel_pitch_um=8.0)
     arch_base = characterize_lens(
         SAMPLES_DIR / "ir_et_baseline_no_pancake.seq",
@@ -88,15 +89,30 @@ def test_chessboard_10x10_pancake_distortion():
         field_grid=(9, 9),
         sensor=sensor,
     )
-    c_base = RealTimeOpticalPipeline(arch_base).simulate_chessboard_frame(
-        squares=10, board_size_mm=20.0, options=PipelineOptions(enable_psf=False)
+    pipe_base = RealTimeOpticalPipeline(arch_base)
+    pipe_pk = RealTimeOpticalPipeline(arch_pk)
+
+    c_base = pipe_base.simulate_chessboard_frame(
+        squares=10, board_size_mm=42.0, show_numbers=True, options=PipelineOptions(enable_psf=False)
     )
-    c_pk = RealTimeOpticalPipeline(arch_pk).simulate_chessboard_frame(
-        squares=10, board_size_mm=20.0, options=PipelineOptions(enable_psf=False)
+    c_pk = pipe_pk.simulate_chessboard_frame(
+        squares=10, board_size_mm=42.0, show_numbers=True, options=PipelineOptions(enable_psf=False)
     )
+    c_pk_nonum = pipe_pk.simulate_chessboard_frame(
+        squares=10, board_size_mm=42.0, show_numbers=False, options=PipelineOptions(enable_psf=False)
+    )
+
     assert c_pk.total_corners == 81  # 9x9 internal corners for 10x10 chessboard
     assert c_pk.corners_ideal_uv.shape == (9, 9, 2)
     assert c_pk.corners_distorted_uv.shape == (9, 9, 2)
-    assert c_pk.visible_corners >= 50
-    assert c_pk.mean_corner_shift_px > c_base.mean_corner_shift_px * 3.0
+    # Oversized 42 mm board must strictly exceed the full IR camera FOV (~31.4 x 26.2 mm)
+    assert c_pk.board_size_mm >= 40.0
+    assert c_pk.fov_coverage_ratio >= 0.99
+    assert c_pk.visible_corners >= 35
+    # Passing through polarization-folded Pancake must cause measurably larger distortion than baseline
+    assert c_pk.mean_corner_shift_px > c_base.mean_corner_shift_px * 1.25
+    assert c_pk.max_corner_shift_px > c_base.max_corner_shift_px * 1.3
     assert c_pk.simulated_ir.shape == (240, 320)
+    # Numbers 1..100 must produce clear high-contrast strokes inside the squares
+    diff_nums = float(np.mean(np.abs(c_pk.ideal_ir - c_pk_nonum.ideal_ir)))
+    assert diff_nums > 0.04

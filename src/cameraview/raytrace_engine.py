@@ -264,13 +264,22 @@ def aim_rays_to_stop(
     stop_idx = system.stop_index
     stop_center, stop_rot = _compute_stop_center_in_object_frame(system)
 
-    # Initial guess: straight line from object point to target point on Stop in object frame
+    # Account for paraxial parallel-plate shift of thick optics (e.g. 3-lens Pancake stack)
+    # before the Stop: apparent stop position shifts toward the object by sum(t * (1 - 1/n)).
+    pre_stop_shift_z = 0.0
+    for idx in range(1, stop_idx):
+        s_pre = system.surfaces[idx]
+        n_pre = system.refractive_index(s_pre.glass, wavelength_nm)
+        if abs(n_pre - 1.0) > 1e-4 and s_pre.thickness > 0.0:
+            pre_stop_shift_z += s_pre.thickness * (1.0 - 1.0 / n_pre)
+
+    # Initial guess: line from object point to apparent target point on Stop in object frame
     target_local = np.column_stack(
         [stop_targets_xy[:, 0], stop_targets_xy[:, 1], np.zeros(len(obj_points))]
     )
     target_obj = stop_center[None, :] + target_local @ stop_rot.T
     vec = target_obj - obj_points
-    dz = np.maximum(vec[:, 2], 1e-3)
+    dz = np.maximum(vec[:, 2] - pre_stop_shift_z, 1e-3)
     ux = vec[:, 0] / dz  # slope dx/dz
     uy = vec[:, 1] / dz  # slope dy/dz
 
@@ -282,7 +291,7 @@ def aim_rays_to_stop(
         return d
 
     converged = np.zeros(len(obj_points), dtype=bool)
-    for _ in range(max_iters):
+    for it in range(max_iters):
         d0 = _slopes_to_dir(ux, uy)
         res0 = trace_rays(
             system, obj_points, d0, wavelength_nm, stop_at_surface=stop_idx, check_apertures=False
@@ -293,6 +302,13 @@ def aim_rays_to_stop(
         converged = res0.valid & (err_norm < 1e-5)
         if np.all(converged):
             break
+
+        # If any steep oblique ray initially misses a curved camera element, nudge its slope
+        # slightly further along the apparent shift direction so it enters the valid domain.
+        if np.any(~res0.valid):
+            factor = 1.06 if (it % 2 == 0) else 0.92
+            ux = np.where(~res0.valid, ux * factor, ux)
+            uy = np.where(~res0.valid, uy * factor, uy)
 
         # Finite-difference 2x2 Jacobian
         res_x = trace_rays(

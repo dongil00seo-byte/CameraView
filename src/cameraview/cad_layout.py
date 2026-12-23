@@ -76,11 +76,26 @@ class LensElement3D:
 
 
 @dataclass
+class OpticalFilm3D:
+    """Thin polarization or beam-splitting optical film layer on a Pancake surface or Display."""
+
+    name: str
+    short_tag: str  # e.g., "POL", "3M RP", "QWP", "HM", "QWP1+POL"
+    surface_index: int  # -1 for virtual display-side films not in IR sequential path
+    z_mm: float
+    clear_aperture_mm: float
+    color_hint: str
+    yz_curve_xyz: np.ndarray  # (N, 3)
+    xz_curve_xyz: np.ndarray  # (N, 3)
+    rim_xyz: np.ndarray  # (N_ring, 3)
+
+
+@dataclass
 class RayPath3D:
     """Real traced 3D ray polyline in global XYZ coordinates (mm)."""
 
     label: str
-    group: str  # "chief", "marginal", "glint"
+    group: str  # "chief", "marginal", "glint", "vis_folded"
     points_xyz: np.ndarray  # (N_pts, 3)
     color_hint: str = "#38bdf8"
 
@@ -106,6 +121,9 @@ class MechanicalLayout3D:
     led_positions_xyz: list[tuple[float, float, float]] = field(default_factory=list)
     oblique_angle_deg: float = 0.0
     ir_cam_vertex_xyz: tuple[float, float, float] = (0.0, 0.0, 35.0)
+    optical_films: list[OpticalFilm3D] = field(default_factory=list)
+    display_corners_xyz: np.ndarray | None = None  # (4, 3) OLEDoS panel when folded pancake present
+    has_folded_pancake: bool = False
 
 
 def compute_surface_frames(system: LensSystem) -> list[SurfaceFrame3D]:
@@ -446,6 +464,100 @@ def extract_3d_mechanical_layout(
                     )
                 )
 
+    # Polarization-folded Pancake optical films (POL, 3M RP, QWP, Half-Mirror, OLEDoS Display)
+    # and real 3-pass visible folded display ray tracing (Samsung US2026/0267157 + 3M US11,927,783)
+    optical_films: list[OpticalFilm3D] = []
+    display_corners_xyz: np.ndarray | None = None
+    has_folded_pancake = False
+
+    pk_indices = [i for i in range(1, dec_idx) if system.surfaces[i].label.upper().startswith("PANCAKE")]
+    rp_idx: int | None = None
+    hm_idx: int | None = None
+    for idx in pk_indices:
+        lbl = system.surfaces[idx].label.upper()
+        coat = system.surfaces[idx].coating.upper()
+        surf = system.surfaces[idx]
+        frm = frames[idx]
+        ca_f = frm.clear_aperture_mm
+
+        def _add_film(name: str, tag: str, color: str) -> None:
+            yz_c = _sample_surface_meridian(surf, frm, ca_f, axis="y", n_pts=33)
+            xz_c = _sample_surface_meridian(surf, frm, ca_f, axis="x", n_pts=33)
+            rim_c, _ = _sample_surface_ring_and_grid(surf, frm, ca_f, n_ring=48, n_rad=2)
+            optical_films.append(
+                OpticalFilm3D(
+                    name=name,
+                    short_tag=tag,
+                    surface_index=idx,
+                    z_mm=float(frm.origin_mm[2]),
+                    clear_aperture_mm=float(ca_f),
+                    color_hint=color,
+                    yz_curve_xyz=yz_c,
+                    xz_curve_xyz=xz_c,
+                    rim_xyz=rim_c,
+                )
+            )
+
+        if "HARD_POL" in lbl or "POL_CLEANUP" in coat:
+            _add_film("Hard Coat + Cleanup Linear POL", "POL+HC", "#f472b6")
+        if "3MRP" in lbl or "_RP" in lbl or "RP_" in coat or "3M_RP" in coat:
+            rp_idx = idx
+            _add_film("3M Reflective Polarizer (3M RP / APF)", "3M RP", "#22d3ee")
+        if "QWP" in lbl or "QWP" in coat:
+            _add_film("Quarter-Wave Plate (QWP2, 45°)", "QWP2", "#a78bfa")
+        if "HALF_MIRROR" in lbl or "HM_" in coat:
+            hm_idx = idx
+            _add_film("50/50 Curved Half-Mirror (BS)", "HM 50/50", "#facc15")
+
+    if rp_idx is not None and hm_idx is not None and pk_indices:
+        has_folded_pancake = True
+        last_pk_idx = pk_indices[-1]
+        first_pk_idx = pk_indices[0]
+        z_disp = float(frames[last_pk_idx].origin_mm[2]) + 4.7  # ~31.5 mm OLEDoS conjugate
+        disp_half = 11.0  # 22x22 mm (~1.2" OLEDoS active panel), clears oblique IR cam at Y=-13.5mm
+        display_corners_xyz = np.array(
+            [
+                [-disp_half, -disp_half, z_disp],
+                [disp_half, -disp_half, z_disp],
+                [disp_half, disp_half, z_disp],
+                [-disp_half, disp_half, z_disp],
+            ],
+            dtype=np.float64,
+        )
+        # Virtual display-side polarization films (POL_DISP + QWP1 at Z = z_disp - 0.5mm)
+        z_qwp1 = z_disp - 0.55
+        s_grid = np.linspace(-disp_half, disp_half, 17)
+        th_d = np.linspace(0.0, 2.0 * math.pi, 48, endpoint=False)
+        optical_films.append(
+            OpticalFilm3D(
+                name="Display POL + QWP1 (Lin-X -> LHC)",
+                short_tag="POL+QWP1",
+                surface_index=-1,
+                z_mm=z_qwp1,
+                clear_aperture_mm=disp_half,
+                color_hint="#c084fc",
+                yz_curve_xyz=np.column_stack([np.zeros_like(s_grid), s_grid, np.full_like(s_grid, z_qwp1)]),
+                xz_curve_xyz=np.column_stack([s_grid, np.zeros_like(s_grid), np.full_like(s_grid, z_qwp1)]),
+                rim_xyz=np.column_stack([disp_half * np.cos(th_d), disp_half * np.sin(th_d), np.full_like(th_d, z_qwp1)]),
+            )
+        )
+
+        # Trace real 3-pass polarization-folded visible rays (550nm):
+        # Pass 1 (-Z): Display -> L3 -> HM(T) -> L2 -> L1 -> 3M_RP [Bounce 1: Reflect +Z]
+        # Pass 2 (+Z): 3M_RP -> L1 -> L2 -> HM [Bounce 2: Curved Concave Reflect -Z]
+        # Pass 3 (-Z): HM -> L2 -> L1 -> 3M_RP(T) -> POL/HC -> Eye (Z=0)
+        vis_rays = _trace_visible_folded_pancake_rays(
+            system=system,
+            frames=frames,
+            first_pk_idx=first_pk_idx,
+            last_pk_idx=last_pk_idx,
+            rp_idx=rp_idx,
+            hm_idx=hm_idx,
+            z_disp=z_disp,
+            wavelength_nm=550.0,
+        )
+        ray_paths.extend(vis_rays)
+
     return MechanicalLayout3D(
         lens_title=system.title,
         wavelength_nm=wavelength_nm,
@@ -464,7 +576,172 @@ def extract_3d_mechanical_layout(
         led_positions_xyz=[led.position_mm for led in leds if led.enabled],
         oblique_angle_deg=ep.oblique_angle_deg,
         ir_cam_vertex_xyz=ir_cam_vertex,
+        optical_films=optical_films,
+        display_corners_xyz=display_corners_xyz,
+        has_folded_pancake=has_folded_pancake,
     )
+
+
+def _intersect_and_interact_axial_surface(
+    p: np.ndarray,
+    d: np.ndarray,
+    surf: Surface,
+    z_surf: float,
+    n_in: float,
+    n_out: float,
+    reflect: bool = False,
+) -> tuple[np.ndarray, np.ndarray, bool]:
+    """Intersect a single 3D ray with a rotationally centered Pancake surface at z_surf and refract/reflect."""
+    p_loc = np.array([p[0], p[1], p[2] - z_surf], dtype=np.float64)
+    if abs(d[2]) < 1e-9:
+        return p, d, False
+    t = -p_loc[2] / d[2]
+    for _ in range(8):
+        xi = np.array([p_loc[0] + t * d[0]])
+        yi = np.array([p_loc[1] + t * d[1]])
+        zi = p_loc[2] + t * d[2]
+        sag, gx, gy, ok = _surface_sag_and_grad(surf, xi, yi)
+        if not ok[0]:
+            return p, d, False
+        f_val = zi - float(sag[0])
+        df = d[2] - float(gx[0]) * d[0] - float(gy[0]) * d[1]
+        if abs(df) < 1e-12:
+            return p, d, False
+        t -= f_val / df
+
+    p_hit_loc = p_loc + t * d
+    if surf.clear_aperture is not None and (p_hit_loc[0] ** 2 + p_hit_loc[1] ** 2) > (surf.clear_aperture ** 2 + 1e-3):
+        return p, d, False
+    p_hit = np.array([p_hit_loc[0], p_hit_loc[1], p_hit_loc[2] + z_surf], dtype=np.float64)
+
+    _, gx, gy, ok = _surface_sag_and_grad(surf, np.array([p_hit_loc[0]]), np.array([p_hit_loc[1]]))
+    if not ok[0]:
+        return p_hit, d, False
+    nrm = np.array([-float(gx[0]), -float(gy[0]), 1.0], dtype=np.float64)
+    nrm /= max(float(np.linalg.norm(nrm)), 1e-15)
+    cos_i = float(np.dot(d, nrm))
+    if cos_i < 0.0:
+        nrm = -nrm
+        cos_i = -cos_i
+
+    if reflect:
+        d_new = d - 2.0 * float(np.dot(d, nrm)) * nrm
+        d_new /= max(float(np.linalg.norm(d_new)), 1e-15)
+        return p_hit, d_new, True
+
+    if abs(n_out - n_in) > 1e-6:
+        eta = n_in / n_out
+        sin2_t = eta * eta * max(0.0, 1.0 - cos_i * cos_i)
+        if sin2_t >= 1.0 - 1e-9:
+            return p_hit, d, False
+        cos_t = math.sqrt(max(0.0, 1.0 - sin2_t))
+        d_new = eta * d + (cos_t - eta * cos_i) * nrm
+        d_new /= max(float(np.linalg.norm(d_new)), 1e-15)
+        return p_hit, d_new, True
+    return p_hit, d, True
+
+
+def _trace_visible_folded_pancake_rays(
+    system: LensSystem,
+    frames: list[SurfaceFrame3D],
+    first_pk_idx: int,
+    last_pk_idx: int,
+    rp_idx: int,
+    hm_idx: int,
+    z_disp: float,
+    wavelength_nm: float = 550.0,
+) -> list[RayPath3D]:
+    """Trace exact 3-pass polarization-folded visible display rays from OLEDoS to Eye."""
+    s_eye = min(rp_idx, hm_idx)
+    s_disp = max(rp_idx, hm_idx)
+    if s_eye == s_disp:
+        return []
+
+    # Approximate visible refractive index at 550nm from NIR catalog
+    def _n_after(idx: int) -> float:
+        gla = system.surfaces[idx].glass
+        n850 = system.refractive_index(gla, 850.0)
+        return n850 if abs(n850 - 1.0) < 1e-4 else (n850 + 0.012)
+
+    def _n_before(idx: int) -> float:
+        return _n_after(idx - 1) if idx > 0 else 1.0
+
+    # 3 Y-Z meridian fields + 2 X-Z fields so 3-pass zigzag is clearly visible in 3D, Side & Top views
+    vis_launches = [
+        ("VIS Folded +Y", (0.0, 7.0), (0.0, 0.08, -1.0), "#2dd4bf"),
+        ("VIS Folded Center", (0.0, 2.0), (0.0, 0.02, -1.0), "#34d399"),
+        ("VIS Folded -Y", (0.0, -5.5), (0.0, -0.06, -1.0), "#2dd4bf"),
+        ("VIS Folded +X", (6.5, 0.0), (0.07, 0.0, -1.0), "#38bdf8"),
+        ("VIS Folded -X", (-6.5, 0.0), (-0.07, 0.0, -1.0), "#38bdf8"),
+    ]
+
+    paths: list[RayPath3D] = []
+    for label, (x0, y0), d_init, col in vis_launches:
+        p = np.array([x0, y0, z_disp], dtype=np.float64)
+        d = np.array(d_init, dtype=np.float64)
+        d /= max(float(np.linalg.norm(d)), 1e-15)
+        pts = [p.copy()]
+        ok_all = True
+
+        # Pass 1 (-Z): Display -> last_pk_idx ... down to s_eye (Bounce 1: Reflect at 3M RP!)
+        for idx in range(last_pk_idx, s_eye - 1, -1):
+            is_bounce1 = idx == s_eye
+            n_in = _n_after(idx)
+            n_out = _n_before(idx)
+            p, d, ok = _intersect_and_interact_axial_surface(
+                p, d, system.surfaces[idx], frames[idx].origin_mm[2], n_in, n_out, reflect=is_bounce1
+            )
+            if not ok:
+                ok_all = False
+                break
+            pts.append(p.copy())
+
+        if not ok_all:
+            continue
+
+        # Pass 2 (+Z): s_eye+1 ... up to s_disp (Bounce 2: Curved Half-Mirror Reflect!)
+        for idx in range(s_eye + 1, s_disp + 1):
+            is_bounce2 = idx == s_disp
+            n_in = _n_before(idx)
+            n_out = _n_after(idx)
+            p, d, ok = _intersect_and_interact_axial_surface(
+                p, d, system.surfaces[idx], frames[idx].origin_mm[2], n_in, n_out, reflect=is_bounce2
+            )
+            if not ok:
+                ok_all = False
+                break
+            pts.append(p.copy())
+
+        if not ok_all:
+            continue
+
+        # Pass 3 (-Z): s_disp-1 ... down to first_pk_idx (Transmits 3M RP + POL + HC -> Eye!)
+        for idx in range(s_disp - 1, first_pk_idx - 1, -1):
+            n_in = _n_after(idx)
+            n_out = _n_before(idx)
+            p, d, ok = _intersect_and_interact_axial_surface(
+                p, d, system.surfaces[idx], frames[idx].origin_mm[2], n_in, n_out, reflect=False
+            )
+            if not ok:
+                ok_all = False
+                break
+            pts.append(p.copy())
+
+        if ok_all and d[2] < -1e-6:
+            # Propagate final transmitted visible ray to Eye plane Z = 0
+            t_eye = (0.0 - p[2]) / d[2]
+            if t_eye > 0.0:
+                pts.append(p + t_eye * d)
+            paths.append(
+                RayPath3D(
+                    label=label,
+                    group="vis_folded",
+                    points_xyz=np.asarray(pts, dtype=np.float64),
+                    color_hint=col,
+                )
+            )
+
+    return paths
 
 
 def save_cad_multiview_figure(
@@ -544,6 +821,21 @@ def save_cad_multiview_figure(
             p0, p1 = el.front_rim_xyz[k], el.back_rim_xyz[k]
             ax3d.plot([p0[2], p1[2]], [p0[0], p1[0]], [p0[1], p1[1]], color=col, lw=0.7, alpha=0.55)
 
+    # Polarization films & OLEDoS microdisplay in 3D
+    for film in layout.optical_films:
+        r_f = np.vstack([film.rim_xyz, film.rim_xyz[0:1]])
+        ax3d.plot(r_f[:, 2], r_f[:, 0], r_f[:, 1], color=film.color_hint, lw=1.6, alpha=0.92)
+    if layout.display_corners_xyz is not None:
+        dc = layout.display_corners_xyz
+        disp_poly = Poly3DCollection(
+            [[(p[2], p[0], p[1]) for p in dc]],
+            facecolors="#6366f1",
+            edgecolors="#a5b4fc",
+            alpha=0.55,
+            lw=1.5,
+        )
+        ax3d.add_collection3d(disp_poly)
+
     # Stop ring & IR CMOS sensor
     sr = layout.stop_ring_xyz
     ax3d.plot(sr[:, 2], sr[:, 0], sr[:, 1], color="#f43f5e", lw=2.0, label="IR Stop")
@@ -564,12 +856,15 @@ def save_cad_multiview_figure(
         lp = np.array(layout.led_positions_xyz)
         ax3d.scatter(lp[:, 2], lp[:, 0], lp[:, 1], c="#ef4444", s=26, marker="^", label="IR LEDs (850nm)")
 
-    # 3D Ray paths
+    # 3D Ray paths (IR skew rays + Glints + 3-pass folded visible rays)
     for rp in layout.ray_paths:
         pts = rp.points_xyz
-        lw = 1.2 if rp.group == "glint" else (0.95 if rp.group == "chief" else 0.45)
-        ls = ":" if rp.group == "glint" else "-"
-        ax3d.plot(pts[:, 2], pts[:, 0], pts[:, 1], color=rp.color_hint, lw=lw, ls=ls, alpha=0.82)
+        if rp.group == "vis_folded":
+            ax3d.plot(pts[:, 2], pts[:, 0], pts[:, 1], color=rp.color_hint, lw=1.35, ls="-", alpha=0.9)
+        else:
+            lw = 1.2 if rp.group == "glint" else (0.95 if rp.group == "chief" else 0.45)
+            ls = ":" if rp.group == "glint" else "-"
+            ax3d.plot(pts[:, 2], pts[:, 0], pts[:, 1], color=rp.color_hint, lw=lw, ls=ls, alpha=0.82)
 
     ax3d.set_xlabel("Z (Optical Axis, mm)", color="#cbd5e1", fontsize=8)
     ax3d.set_ylabel("X (Horizontal, mm)", color="#cbd5e1", fontsize=8)
@@ -587,7 +882,7 @@ def save_cad_multiview_figure(
     ax3d.tick_params(colors="#94a3b8", labelsize=7)
 
     # Helper for 2D orthographic engineering projections
-    def _draw_ortho(ax, title: str, xi: int, yi: int, xlabel: str, ylabel: str, xlim, ylim):
+    def _draw_ortho(ax, title: str, xi: int, yi: int, xlabel: str, ylabel: str, xlim, ylim, annotate_films: bool = False):
         ax.set_facecolor("#0f172a")
         ax.set_title(title, color="#e2e8f0", fontsize=10)
         ax.grid(True, color="#1e293b", lw=0.6, ls="--")
@@ -606,13 +901,55 @@ def save_cad_multiview_figure(
             col = "#38bdf8" if el.category == "pancake" else "#fbbf24"
             if (xi, yi) == (2, 1):
                 prof = el.yz_outline_xyz
-                ax.fill(prof[:, xi], prof[:, yi], color=col, alpha=0.22, edgecolor=col, lw=1.2)
+                ax.fill(prof[:, xi], prof[:, yi], color=col, alpha=0.18, edgecolor=col, lw=1.0)
             elif (xi, yi) == (2, 0):
                 prof = el.xz_outline_xyz
-                ax.fill(prof[:, xi], prof[:, yi], color=col, alpha=0.22, edgecolor=col, lw=1.2)
+                ax.fill(prof[:, xi], prof[:, yi], color=col, alpha=0.18, edgecolor=col, lw=1.0)
             else:
                 r_c = np.vstack([el.front_rim_xyz, el.front_rim_xyz[0:1]])
-                ax.plot(r_c[:, xi], r_c[:, yi], color=col, lw=1.3, alpha=0.9)
+                ax.plot(r_c[:, xi], r_c[:, yi], color=col, lw=1.2, alpha=0.85)
+
+        # Polarization films (POL+HC, 3M RP, QWP2, HM 50/50, POL+QWP1)
+        seen_tags: set[str] = set()
+        unique_films = []
+        for film in layout.optical_films:
+            if (xi, yi) == (2, 1):
+                ax.plot(film.yz_curve_xyz[:, xi], film.yz_curve_xyz[:, yi], color=film.color_hint, lw=2.0, alpha=0.95)
+                if annotate_films and film.short_tag not in seen_tags:
+                    seen_tags.add(film.short_tag)
+                    unique_films.append(film)
+            elif (xi, yi) == (2, 0):
+                ax.plot(film.xz_curve_xyz[:, xi], film.xz_curve_xyz[:, yi], color=film.color_hint, lw=1.8, alpha=0.92)
+            else:
+                r_f = np.vstack([film.rim_xyz, film.rim_xyz[0:1]])
+                ax.plot(r_f[:, xi], r_f[:, yi], color=film.color_hint, lw=1.2, ls="--", alpha=0.8)
+
+        if (xi, yi) == (2, 1) and unique_films:
+            n_uf = len(unique_films)
+            label_zs = np.linspace(3.0, 38.0, n_uf) if n_uf > 1 else [unique_films[0].z_mm]
+            for f_i, (film, z_lbl) in enumerate(zip(unique_films, label_zs)):
+                y_lbl = 28.6 if (f_i % 2 == 0) else 25.0
+                top_pt = film.yz_curve_xyz[np.argmax(film.yz_curve_xyz[:, 1])]
+                ax.annotate(
+                    film.short_tag,
+                    xy=(top_pt[2], top_pt[1]),
+                    xytext=(float(z_lbl), y_lbl),
+                    color=film.color_hint,
+                    fontsize=6.8,
+                    fontweight="bold",
+                    ha="center",
+                    va="center",
+                    bbox=dict(boxstyle="round,pad=0.16", fc="#0f172a", ec=film.color_hint, lw=0.7, alpha=0.92),
+                    arrowprops=dict(arrowstyle="-", color=film.color_hint, lw=0.7, alpha=0.75),
+                )
+
+        # OLEDoS microdisplay panel
+        if layout.display_corners_xyz is not None:
+            dc_c = np.vstack([layout.display_corners_xyz, layout.display_corners_xyz[0:1]])
+            if (xi, yi) in ((2, 1), (2, 0)):
+                ax.plot(dc_c[:, xi], dc_c[:, yi], color="#818cf8", lw=3.0, label="OLEDoS Panel")
+            else:
+                ax.fill(dc_c[:, xi], dc_c[:, yi], color="#6366f1", alpha=0.22, edgecolor="#818cf8", lw=1.4, label="OLEDoS Panel")
 
         # Stop & sensor
         ax.plot(sr[:, xi], sr[:, yi], color="#f43f5e", lw=2.0)
@@ -628,12 +965,18 @@ def save_cad_multiview_figure(
             lp = np.array(layout.led_positions_xyz)
             ax.scatter(lp[:, xi], lp[:, yi], c="#ef4444", s=28, marker="^", zorder=6, label="IR LEDs")
 
-        # Real 3D traced rays
+        # Real 3D traced rays (IR + Glint + 3-Pass Visible Folded)
+        vis_labeled = False
         for rp in layout.ray_paths:
             pts = rp.points_xyz
-            lw = 1.25 if rp.group == "glint" else (1.0 if rp.group == "chief" else 0.5)
-            ls = ":" if rp.group == "glint" else "-"
-            ax.plot(pts[:, xi], pts[:, yi], color=rp.color_hint, lw=lw, ls=ls, alpha=0.85)
+            if rp.group == "vis_folded":
+                lbl = "VIS 3-Pass Folded" if not vis_labeled else None
+                vis_labeled = True
+                ax.plot(pts[:, xi], pts[:, yi], color=rp.color_hint, lw=1.4, ls="-", alpha=0.92, label=lbl)
+            else:
+                lw = 1.25 if rp.group == "glint" else (1.0 if rp.group == "chief" else 0.5)
+                ls = ":" if rp.group == "glint" else "-"
+                ax.plot(pts[:, xi], pts[:, yi], color=rp.color_hint, lw=lw, ls=ls, alpha=0.85)
 
         ax.set_xlabel(xlabel, color="#cbd5e1", fontsize=8)
         ax.set_ylabel(ylabel, color="#cbd5e1", fontsize=8)
@@ -644,14 +987,24 @@ def save_cad_multiview_figure(
         for sp in ax.spines.values():
             sp.set_color("#334155")
 
-    # 2) Side Elevation (Z-Y) — shows the main 16.7 deg vertical tilt & Y=-10.5mm offset!
+    # 2) Side Elevation (Z-Y) — shows folded polarization stack, 3-pass VIS bounce & oblique IR axis!
     ax_yz = fig.add_subplot(2, 2, 2)
-    _draw_ortho(ax_yz, "2. Side Elevation (Y-Z Plane, mm) — Primary Vertical Oblique Angle", 2, 1, "Z (mm)", "Y (mm)", (-26, 48), (-29, 29))
-    ax_yz.legend(loc="upper right", fontsize=7.5, facecolor="#1e293b", edgecolor="#334155", labelcolor="#e2e8f0")
+    _draw_ortho(
+        ax_yz,
+        "2. Side Elevation (Y-Z, mm) — Folded Polarized Pancake (POL/3M RP/QWP/HM) & Oblique IR Cam",
+        2,
+        1,
+        "Z (mm)",
+        "Y (mm)",
+        (-26, 48),
+        (-30, 32),
+        annotate_films=True,
+    )
+    ax_yz.legend(loc="lower left", fontsize=7.0, facecolor="#1e293b", edgecolor="#334155", labelcolor="#e2e8f0", ncol=2)
 
-    # 3) Top Plan (Z-X) — shows horizontal nasal/temporal X=+3.8mm & 6.2 deg tilt!
+    # 3) Top Plan (Z-X) — shows horizontal nasal/temporal X=+4.2mm & 6.5 deg tilt!
     ax_xz = fig.add_subplot(2, 2, 3)
-    _draw_ortho(ax_xz, "3. Top Plan View (X-Z Plane, mm) — Horizontal Offset & Tilt", 2, 0, "Z (mm)", "X (mm)", (-26, 48), (-29, 29))
+    _draw_ortho(ax_xz, "3. Top Plan View (X-Z Plane, mm) — Horizontal Offset & Folded Cavity", 2, 0, "Z (mm)", "X (mm)", (-26, 48), (-29, 29))
 
     # 4) Front Aperture View (X-Y) — shows where IR rays pass through Pancake clear aperture!
     ax_xy = fig.add_subplot(2, 2, 4)

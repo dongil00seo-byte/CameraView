@@ -269,13 +269,14 @@ class RealTimeOpticalPipeline:
     def simulate_chessboard_frame(
         self,
         squares: int = 10,
-        board_size_mm: float = 20.0,
+        board_size_mm: float = 42.0,
         offset_xyz_mm: tuple[float, float, float] = (0.0, 0.0, 0.0),
         tilt_yaw_deg: float = 0.0,
         tilt_pitch_deg: float = 0.0,
+        show_numbers: bool = True,
         options: PipelineOptions | None = None,
     ) -> "ChessboardFrameResult":
-        """Simulate a physical NxN (default 10x10) chessboard at the Eye position through the optics."""
+        """Simulate a physical NxN (default 10x10, 38mm > IR FOV) numbered chessboard at the Eye position."""
         opts = options or PipelineOptions()
         t0 = time.perf_counter()
 
@@ -285,17 +286,21 @@ class RealTimeOpticalPipeline:
             offset_xyz_mm=offset_xyz_mm,
             tilt_yaw_deg=tilt_yaw_deg,
             tilt_pitch_deg=tilt_pitch_deg,
+            show_numbers=show_numbers,
         )
         sim_ir = self.apply_optics(scene.ir_image, opts)
 
         n_int = squares - 1
         ideal_flat = scene.corners_ideal_uv.reshape(-1, 2)
+        in_hull = np.isfinite(self._fwd_u(ideal_flat))
         dist_flat = self.map_ideal_uv_to_distorted(ideal_flat)
         dist_grid = dist_flat.reshape(n_int, n_int, 2).astype(np.float32)
 
         shifts = np.hypot(dist_flat[:, 0] - ideal_flat[:, 0], dist_flat[:, 1] - ideal_flat[:, 1])
         valid = np.zeros(len(dist_flat), dtype=bool)
         for i, (du, dv) in enumerate(dist_flat):
+            if not in_hull[i]:
+                continue
             ui, vi = int(round(du)), int(round(dv))
             if 0 <= ui < self.w and 0 <= vi < self.h and self._dense_ri[vi, ui] >= 0.08:
                 valid[i] = True
@@ -315,12 +320,13 @@ class RealTimeOpticalPipeline:
             mean_corner_shift_px=round(float(np.mean(valid_shifts)) if valid_shifts.size else 0.0, 2),
             max_corner_shift_px=round(float(np.max(valid_shifts)) if valid_shifts.size else 0.0, 2),
             frame_time_ms=round(elapsed_ms, 2),
+            fov_coverage_ratio=round(scene.fov_coverage_ratio, 4),
         )
 
 
 @dataclass
 class ChessboardFrameResult:
-    """Output bundle for a simulated 10x10 chessboard distortion check."""
+    """Output bundle for a simulated 10x10 numbered chessboard distortion check."""
 
     ideal_ir: np.ndarray
     simulated_ir: np.ndarray
@@ -334,4 +340,5 @@ class ChessboardFrameResult:
     mean_corner_shift_px: float
     max_corner_shift_px: float
     frame_time_ms: float
+    fov_coverage_ratio: float = 1.0
 

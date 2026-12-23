@@ -146,21 +146,24 @@ def _save_chessboard_figure(out_path: Path, archive, res) -> None:
             sp.set_color("#334155")
 
     ax0, ax1 = axes
+    h, w = res.ideal_ir.shape
     ax0.imshow(res.ideal_ir, cmap="gray", vmin=0, vmax=1)
     ax0.set_title(
-        f"1. Ideal Oblique {res.squares}x{res.squares} Chessboard ({res.board_size_mm:.0f} mm at Eye, Pre-Optics)",
+        f"1. Ideal Oblique {res.squares}x{res.squares} Numbered (1-{res.squares*res.squares}) Chessboard ({res.board_size_mm:.0f} mm > IR FOV)",
         color="#e2e8f0",
-        fontsize=10,
+        fontsize=9.5,
     )
     ci = res.corners_ideal_uv
     ax0.plot(ci[:, :, 0].ravel(), ci[:, :, 1].ravel(), "o", ms=2.5, color="#38bdf8", alpha=0.85)
+    ax0.set_xlim(0, w)
+    ax0.set_ylim(h, 0)
 
     ax1.imshow(res.simulated_ir, cmap="gray", vmin=0, vmax=1)
     ax1.set_title(
         f"2. Simulated IR ET View ({archive.metadata.lens_title[:38]}...)\n"
-        f"Corners: {res.visible_corners}/{res.total_corners} | Shift: mean {res.mean_corner_shift_px:.1f} px, max {res.max_corner_shift_px:.1f} px",
+        f"In-FOV Corners: {res.visible_corners}/{res.total_corners} | FOV Fill: {res.fov_coverage_ratio*100:.0f}% | Shift: mean {res.mean_corner_shift_px:.1f} px, max {res.max_corner_shift_px:.1f} px",
         color="#e2e8f0",
-        fontsize=9.5,
+        fontsize=9.0,
     )
     cd = res.corners_distorted_uv
     vm = res.corner_valid_mask
@@ -169,6 +172,8 @@ def _save_chessboard_figure(out_path: Path, archive, res) -> None:
     for c in range(cd.shape[1]):
         ax1.plot(cd[:, c, 0], cd[:, c, 1], "-", color="#facc15", lw=0.8, alpha=0.75)
     ax1.plot(cd[vm, 0], cd[vm, 1], "+", ms=4.5, color="#22c55e", mew=1.1)
+    ax1.set_xlim(0, w)
+    ax1.set_ylim(h, 0)
 
     plt.tight_layout()
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -198,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     p_sim.add_argument("--eyebox-z", type=float, default=0.0)
     p_sim.add_argument("--pupil-mm", type=float, default=3.8)
     p_sim.add_argument("--chess-squares", type=int, default=10)
-    p_sim.add_argument("--chess-size-mm", type=float, default=20.0)
+    p_sim.add_argument("--chess-size-mm", type=float, default=42.0)
     p_sim.add_argument("--cache-dir", type=Path, default=Path(".cache/cameraview"))
     p_sim.add_argument("--out", type=Path, default=Path("outputs/simulation.png"))
 

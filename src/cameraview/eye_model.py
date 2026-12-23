@@ -500,16 +500,17 @@ class RealTimeEyeRenderer:
     def render_chessboard_target(
         self,
         squares: int = 10,
-        board_size_mm: float = 20.0,
+        board_size_mm: float = 42.0,
         offset_xyz_mm: tuple[float, float, float] = (0.0, 0.0, 0.0),
         tilt_yaw_deg: float = 0.0,
         tilt_pitch_deg: float = 0.0,
+        show_numbers: bool = True,
     ) -> "ChessboardScene":
-        """Render a physical 3D NxN chessboard target placed at the Eye position (default 10x10).
+        """Render a physical 3D NxN chessboard target placed at the Eye position (default 10x10, 42mm > IR FOV).
 
-        Intersects the oblique Entrance Pupil camera rays with the 3D chessboard plane so that
-        perspective foreshortening, Pancake nonlinear distortion, asymmetric PSF blur, and
-        (N-1)x(N-1) internal corner shifts can be visually and quantitatively inspected.
+        Includes crisp high-contrast numbers 1..N^2 (1..100) rendered directly in physical 3D
+        object space so digits undergo authentic oblique perspective, Pancake nonlinear
+        distortion, asymmetric SVD PSF blur, and relative illumination vignetting.
         """
         ox, oy, oz = offset_xyz_mm
         center = np.array([ox, oy, oz], dtype=np.float64)
@@ -537,18 +538,41 @@ class RealTimeEyeRenderer:
         in_board = hit & (np.abs(bx) <= half) & (np.abs(by) <= half)
         in_border = hit & (np.abs(bx) <= half + cell * 0.45) & (np.abs(by) <= half + cell * 0.45)
 
-        ix = np.floor((bx + half) / cell).astype(np.int32)
-        iy = np.floor((by + half) / cell).astype(np.int32)
-        is_white = ((ix + iy) % 2) == 0
+        # Sample cached high-resolution numbered physical chessboard texture (1..squares^2).
+        # Align digit orientation to read upright & left-to-right in the camera image
+        # (compensating for refractive lens 180-deg image inversion when fx < 0 or fy < 0).
+        tex = _build_numbered_chessboard_texture(squares, show_numbers=show_numbers)
+        tex_h, tex_w = tex.shape
+        if self.fx < 0.0:
+            u_tex = ((half - bx) / board_size_mm) * (tex_w - 1)
+        else:
+            u_tex = ((bx + half) / board_size_mm) * (tex_w - 1)
+        if self.fy < 0.0:
+            v_tex = ((by + half) / board_size_mm) * (tex_h - 1)
+        else:
+            v_tex = ((half - by) / board_size_mm) * (tex_h - 1)
 
-        # Anti-aliased high-contrast checkerboard with clean white margin frame & subtle dark background
+        u_c = np.clip(u_tex, 0.0, tex_w - 1.001)
+        v_c = np.clip(v_tex, 0.0, tex_h - 1.001)
+        u0 = u_c.astype(np.int32)
+        v0 = v_c.astype(np.int32)
+        du = (u_c - u0).astype(np.float32)
+        dv = (v_c - v0).astype(np.float32)
+        sampled = (
+            tex[v0, u0] * (1.0 - du) * (1.0 - dv)
+            + tex[v0, u0 + 1] * du * (1.0 - dv)
+            + tex[v0 + 1, u0] * (1.0 - du) * dv
+            + tex[v0 + 1, u0 + 1] * du * dv
+        )
+
         ir_img = np.full((self.h, self.w), 0.14, dtype=np.float32)
         ir_img = np.where(in_border, np.float32(0.86), ir_img)
-        ir_img = np.where(in_board, np.where(is_white, np.float32(0.92), np.float32(0.08)), ir_img)
+        ir_img = np.where(in_board, sampled, ir_img)
+
         # Subtle center crosshair fiducial at (0, 0) on the chessboard
         near_cross = in_board & (
-            ((np.abs(bx) < cell * 0.06) & (np.abs(by) < cell * 0.45))
-            | ((np.abs(by) < cell * 0.06) & (np.abs(bx) < cell * 0.45))
+            ((np.abs(bx) < cell * 0.04) & (np.abs(by) < cell * 0.30))
+            | ((np.abs(by) < cell * 0.04) & (np.abs(bx) < cell * 0.30))
         )
         ir_img = np.where(near_cross, np.float32(0.55), ir_img)
 
@@ -562,6 +586,7 @@ class RealTimeEyeRenderer:
             + gy[:, :, None] * b_up[None, None, :]
         )
         corners_uv = self.project_3d_to_ideal_uv(corners_3d.reshape(-1, 3)).reshape(n_int, n_int, 2)
+        fov_cov = float(np.mean(in_board))
 
         return ChessboardScene(
             ir_image=ir_img,
@@ -570,7 +595,69 @@ class RealTimeEyeRenderer:
             corners_3d_mm=corners_3d.astype(np.float32),
             squares=squares,
             board_size_mm=board_size_mm,
+            show_numbers=show_numbers,
+            fov_coverage_ratio=fov_cov,
         )
+
+
+def _load_bold_font(size_px: int):
+    """Load a crisp bold TrueType font for physical chessboard numbering (1..100)."""
+    from PIL import ImageFont
+
+    candidates = (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+    )
+    for fp in candidates:
+        try:
+            return ImageFont.truetype(fp, size=size_px)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=size_px)
+
+
+_CHESS_TEXTURE_CACHE: dict[tuple[int, bool, int], np.ndarray] = {}
+
+
+def _build_numbered_chessboard_texture(
+    squares: int = 10,
+    show_numbers: bool = True,
+    cell_px: int = 128,
+) -> np.ndarray:
+    """Build and cache a crisp high-resolution NxN chessboard texture with numbers 1..N^2."""
+    key = (squares, show_numbers, cell_px)
+    cached = _CHESS_TEXTURE_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    from PIL import Image, ImageDraw
+
+    size = squares * cell_px
+    img = Image.new("L", (size, size), color=20)
+    draw = ImageDraw.Draw(img)
+
+    font_2d = _load_bold_font(int(cell_px * 0.44))
+    font_3d = _load_bold_font(int(cell_px * 0.36))
+
+    for row in range(squares):
+        for col in range(squares):
+            is_white = ((row + col) % 2) == 0
+            bg = 236 if is_white else 20
+            fg = 18 if is_white else 242
+            x0, y0 = col * cell_px, row * cell_px
+            x1, y1 = x0 + cell_px, y0 + cell_px
+            draw.rectangle([x0, y0, x1 - 1, y1 - 1], fill=bg)
+            if show_numbers:
+                num = row * squares + col + 1
+                txt = str(num)
+                fnt = font_3d if num >= 100 else font_2d
+                cx, cy = x0 + cell_px * 0.5, y0 + cell_px * 0.5
+                draw.text((cx, cy), txt, fill=fg, font=fnt, anchor="mm")
+
+    arr = (np.asarray(img, dtype=np.float32) / 255.0).copy()
+    _CHESS_TEXTURE_CACHE[key] = arr
+    return arr
 
 
 @dataclass
@@ -582,5 +669,7 @@ class ChessboardScene:
     corners_ideal_uv: np.ndarray  # (N-1, N-1, 2) float32
     corners_3d_mm: np.ndarray  # (N-1, N-1, 3) float32
     squares: int = 10
-    board_size_mm: float = 20.0
+    board_size_mm: float = 38.0
+    show_numbers: bool = True
+    fov_coverage_ratio: float = 1.0
 

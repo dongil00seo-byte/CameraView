@@ -25,8 +25,8 @@ Simulates how a **Visible-priority Pancake lens** degrades and distorts an **obl
    - Oblique RI / Pancake `.mul` IR transmission, detector aperture blur, optional IR CMOS shot/read noise
    - Real-time Glint displacement (`px`), lost-Glint detection, and pupil contour tracking
 4. **3D XYZ Mechanical & Optical CAD View (`src/cameraview/cad_layout.py`)**
-   - Extracts exact global Eye-frame `(X, Y, Z)` mm coordinates for every `.seq` surface (Pancake L1/L2, tilted IR camera L1–L3, Aperture Stop, IR CMOS Sensor, 3D Eyeball, IR LED ring, and real traced 3D skew & Glint bounce rays).
-   - Generates 4-view engineering CAD drawings (3D Isometric, Y-Z Side, X-Z Top, X-Y Front) and feeds the interactive 3D orbitable HTML CAD viewer.
+   - Extracts exact global Eye-frame `(X, Y, Z)` mm coordinates for every `.seq` surface (Samsung/3M polarization-folded 3-lens Pancake `L1–L3` + `POL+HC`, `3M RP/APF`, `QWP2`, `HM 50/50`, `POL+QWP1`, OLEDoS microdisplay, lower-edge oblique IR camera `L1–L3`, Aperture Stop, IR CMOS Sensor, 3D Eyeball, IR LED ring, real 3-pass folded visible display rays, and IR skew/Glint bounce rays).
+   - Generates 4-view engineering CAD drawings (3D Isometric with arbitrary viewpoint control, Y-Z Side, X-Z Top, X-Y Front) and feeds the interactive 3D orbitable HTML CAD viewer.
 5. **FR-4 Verification Suite (`src/cameraview/verifier.py`)**
    - Verifies SVD energy (≥99.5%), 2D pattern PSNR (≥40 dB) & SSIM, and real-ray vs pipeline Glint centroid error (≤0.5 px RMS).
 
@@ -46,9 +46,9 @@ cameraview cad samples/moohan_pancake_ir_et.seq --elev 24 --azim -45 --target-xy
 # 3. Run FR-4 quantitative verification on the Moohan Pancake .seq sample
 cameraview verify samples/moohan_pancake_ir_et.seq
 
-# 4. Generate a 4-panel diagnostic image (3D Eye + Glints OR 10x10 Chessboard at Eye position)
+# 4. Generate a 4-panel diagnostic image (3D Eye + Glints OR oversized 10x10 1-100 numbered Chessboard)
 cameraview simulate samples/moohan_pancake_ir_et.seq --scene eye --gaze-yaw 8 --gaze-pitch -5 --out outputs/moohan_sim.png
-cameraview simulate samples/moohan_pancake_ir_et.seq --scene chess --chess-squares 10 --chess-size-mm 20 --out outputs/moohan_chess.png
+cameraview simulate samples/moohan_pancake_ir_et.seq --scene chess --chess-squares 10 --chess-size-mm 42 --out outputs/moohan_chess.png
 
 # 5. Export Windows Code V 26 FMA/PSF/TRA and IMS Ground Truth macros
 cameraview export-macro samples/moohan_pancake_ir_et.seq --out-dir outputs/codev_macros
@@ -61,5 +61,5 @@ python3 scripts/export_interactive_viewer.py --out outputs/cameraview_interactiv
 
 ## Sample Prescriptions
 
-- `samples/moohan_pancake_ir_et.seq`: Visible-priority curved aspheric Pancake lens + oblique 3-element IR ET camera (`ADE 16.7°`, `BDE 6.2°`, `YDE -10.5 mm`, `XDE 3.8 mm`, 850 nm, `.mul` IR coatings).
-- `samples/ir_et_baseline_no_pancake.seq`: Identical oblique IR ET camera without the Pancake lens for instant Design A vs Design B distortion & Glint degradation benchmarking.
+- `samples/moohan_pancake_ir_et.seq`: Polarization-folded 3-lens Pancake (`L1 COP`, `L2 POLYCARB`, `L3 PMMA`; `Hard Protective Layer + Cleanup POL`, `3M RP / APF`, `QWP2`, curved `50/50 Half-Mirror`, `POL+QWP1` + `OLEDoS` at `Z=31.5 mm`) + lower-edge oblique 3-element IR ET camera (`XDE +4.2 mm`, `YDE -13.5 mm`, `Z=35.0 mm`, `ADE 21.45°`, `BDE 6.50°`, 850 nm, `.mul` IR coatings), grounded in Samsung Electronics (`US 2026/0267157 A1` / `WO 2025/095631 A1`, `US 2026/0390589 A1`) and 3M (`US 11,927,783 B2`, `US 10,747,003 B2`) patent architectures.
+- `samples/ir_et_baseline_no_pancake.seq`: Oblique IR ET camera baseline without the Pancake lens for instant Design A vs Design B distortion & Glint degradation benchmarking.

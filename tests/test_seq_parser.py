@@ -14,32 +14,40 @@ def test_parse_moohan_pancake_seq():
     system = parse_seq_file(seq_path)
 
     assert "Pancake" in system.title
+    assert "Polarization-Folded" in system.title
     assert 850.0 in system.wavelengths_nm
     assert system.sensor_hint == (640, 480, 4.0)
-    assert len(system.surfaces) >= 13
+    assert len(system.surfaces) >= 16
 
     # Verify stop surface exists
     stop_idx = system.stop_index
     assert system.surfaces[stop_idx].is_stop
     assert system.surfaces[stop_idx].clear_aperture == pytest.approx(0.65)
 
-    # Verify 6-DOF oblique camera coordinate break parsed properly
+    # Verify 6-DOF lower-edge oblique IR camera coordinate break (Samsung US2026/0390589 A1)
     coord_breaks = [s for s in system.surfaces if s.has_decenter]
     assert len(coord_breaks) == 1
     cb = coord_breaks[0]
-    assert cb.xde == pytest.approx(3.8)
-    assert cb.yde == pytest.approx(-10.5)
-    assert cb.ade == pytest.approx(16.7)
-    assert cb.bde == pytest.approx(6.2)
+    assert cb.xde == pytest.approx(4.2)
+    assert cb.yde == pytest.approx(-13.5)
+    assert cb.ade == pytest.approx(21.45)
+    assert cb.bde == pytest.approx(6.50)
 
-    # Verify Pancake aspheric surfaces & .mul IR transmission coatings
+    # Verify 3-lens Pancake aspheric surfaces & polarization-folded .mul IR transmission coatings
     aspheres = [s for s in system.surfaces if s.is_asphere]
-    assert len(aspheres) == 2
-    assert aspheres[0].conic == pytest.approx(-0.40)
-    assert aspheres[0].asphere_coeffs[0] == pytest.approx(2.8e-6)
+    assert len(aspheres) == 3
+    assert aspheres[0].conic == pytest.approx(-0.25)
+    assert aspheres[0].asphere_coeffs[0] == pytest.approx(1.8e-6)
 
-    hm = [s for s in system.surfaces if "HALF_MIRROR" in s.label][0]
-    assert system.surface_ir_transmission(hm, 850.0) == pytest.approx(0.88)
+    pol_surf = [s for s in system.surfaces if "HARD_POL" in s.label][0]
+    rp_surf = [s for s in system.surfaces if "3MRP" in s.label][0]
+    qwp_surf = [s for s in system.surfaces if "QWP2" in s.label][0]
+    hm_surf = [s for s in system.surfaces if "HALF_MIRROR" in s.label][0]
+    assert system.surface_ir_transmission(pol_surf, 850.0) == pytest.approx(0.94)
+    assert system.surface_ir_transmission(rp_surf, 850.0) == pytest.approx(0.86)
+    assert system.surface_ir_transmission(qwp_surf, 850.0) == pytest.approx(0.92)
+    assert system.surface_ir_transmission(hm_surf, 850.0) == pytest.approx(0.88)
+    assert system.refractive_index("COP", 850.0) == pytest.approx(1.5245, abs=1e-4)
     assert system.refractive_index("PMMA", 850.0) == pytest.approx(1.4838, abs=1e-4)
     assert system.refractive_index("POLYCARB", 850.0) == pytest.approx(1.5695, abs=1e-4)
 

@@ -9,22 +9,22 @@ TITLE 'Oblique IR ET Camera Baseline (No Pancake Lens, 850nm)'
 DIM M
 WL 850.0 940.0
 FNO 2.4
-XOB -14.0 0.0 14.0
-YOB -10.5 0.0 10.5
+XOB -17.5 0.0 17.5
+YOB -13.5 0.0 13.5
 
 ! Surface 0: Human Eye reference plane (Z=0) -> same distance (35.0 mm) to IR camera break
 SO INF 35.0 AIR
   SLB 'EYE_OBJECT_PLANE'
 
-! Coordinate Break: Identical Oblique IR ET Camera Pose
+! Coordinate Break: Identical Lower-Edge Oblique IR ET Camera Pose (Samsung US2026/0390589 A1)
 S INF 0.5 AIR
   SLB 'IR_CAM_COORD_BREAK'
   DEC
-  XDE 3.8
-  YDE -10.5
+  XDE 4.2
+  YDE -13.5
   ZDE 0.0
-  ADE 16.7
-  BDE 6.2
+  ADE 21.45
+  BDE 6.50
   CDE 0.0
 
 ! Identical 3-Element Compact IR Eye-Tracking Camera Lens (850nm, diffraction-limited)

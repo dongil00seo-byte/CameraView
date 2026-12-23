@@ -54,9 +54,12 @@ NIR_GLASS_CATALOG: dict[str, tuple[float, float]] = {
 # Default scalar IR transmission for common Pancake coating tags (.mul) at 850nm / 940nm
 DEFAULT_COATING_IR_TRANSMISSION: dict[str, tuple[float, float]] = {
     "AR_VIS_IR.MUL": (0.985, 0.985),
+    "HARD_AR_IR98.MUL": (0.982, 0.982),
+    "POL_CLEANUP_IR94.MUL": (0.940, 0.945),
     "HM_5050_IR88.MUL": (0.88, 0.90),
     "QWP_IR92.MUL": (0.92, 0.93),
     "RP_VIS_IR85.MUL": (0.85, 0.88),
+    "3M_RP_APF_IR86.MUL": (0.86, 0.89),
     "IR_AR.MUL": (0.992, 0.992),
     "IR_BP850.MUL": (0.95, 0.05),
 }
