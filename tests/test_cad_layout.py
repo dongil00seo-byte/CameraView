@@ -42,6 +42,13 @@ def test_extract_3d_mechanical_layout_moohan_pancake():
 def test_save_cad_multiview_png(tmp_path: Path):
     system = parse_seq_file(SAMPLES_DIR / "moohan_pancake_ir_et.seq")
     layout = extract_3d_mechanical_layout(system, wavelength_nm=850.0)
-    out = save_cad_multiview_figure(layout, tmp_path / "moohan_cad.png")
+    out = save_cad_multiview_figure(
+        layout,
+        tmp_path / "moohan_cad.png",
+        elev=32.0,
+        azim=-25.0,
+        target_xyz=(4.0, -11.0, 36.0),
+        span_mm=18.0,
+    )
     assert out.exists()
     assert out.stat().st_size > 20_000

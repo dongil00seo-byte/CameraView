@@ -72,3 +72,31 @@ def test_pancake_introduces_higher_distortion_and_lower_ir_transmission_than_bas
     assert r_pk.metrics.mean_ri_transmission < r_base.metrics.mean_ri_transmission
     assert r_pk.simulated_ir.shape == (240, 320)
     assert 0.0 <= float(np.min(r_pk.simulated_ir)) <= float(np.max(r_pk.simulated_ir)) <= 1.0
+
+
+def test_chessboard_10x10_pancake_distortion():
+    sensor = SensorConfig(width_px=320, height_px=240, pixel_pitch_um=8.0)
+    arch_base = characterize_lens(
+        SAMPLES_DIR / "ir_et_baseline_no_pancake.seq",
+        tier=ExtractionTier.TIER1_FAST_DISTORTION,
+        field_grid=(9, 9),
+        sensor=sensor,
+    )
+    arch_pk = characterize_lens(
+        SAMPLES_DIR / "moohan_pancake_ir_et.seq",
+        tier=ExtractionTier.TIER1_FAST_DISTORTION,
+        field_grid=(9, 9),
+        sensor=sensor,
+    )
+    c_base = RealTimeOpticalPipeline(arch_base).simulate_chessboard_frame(
+        squares=10, board_size_mm=20.0, options=PipelineOptions(enable_psf=False)
+    )
+    c_pk = RealTimeOpticalPipeline(arch_pk).simulate_chessboard_frame(
+        squares=10, board_size_mm=20.0, options=PipelineOptions(enable_psf=False)
+    )
+    assert c_pk.total_corners == 81  # 9x9 internal corners for 10x10 chessboard
+    assert c_pk.corners_ideal_uv.shape == (9, 9, 2)
+    assert c_pk.corners_distorted_uv.shape == (9, 9, 2)
+    assert c_pk.visible_corners >= 50
+    assert c_pk.mean_corner_shift_px > c_base.mean_corner_shift_px * 3.0
+    assert c_pk.simulated_ir.shape == (240, 320)

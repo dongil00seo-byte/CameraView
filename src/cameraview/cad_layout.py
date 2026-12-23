@@ -467,7 +467,14 @@ def extract_3d_mechanical_layout(
     )
 
 
-def save_cad_multiview_figure(layout: MechanicalLayout3D, out_path: str | Path) -> Path:
+def save_cad_multiview_figure(
+    layout: MechanicalLayout3D,
+    out_path: str | Path,
+    elev: float = 18.0,
+    azim: float = -58.0,
+    target_xyz: tuple[float, float, float] | None = None,
+    span_mm: float = 35.0,
+) -> Path:
     """Render a 4-view mechanical CAD engineering drawing (3D Iso, Y-Z Side, X-Z Top, X-Y Front)."""
     import matplotlib
 
@@ -493,7 +500,12 @@ def save_cad_multiview_figure(layout: MechanicalLayout3D, out_path: str | Path) 
     # 1) 3D Isometric CAD View
     ax3d = fig.add_subplot(2, 2, 1, projection="3d")
     ax3d.set_facecolor("#0f172a")
-    ax3d.set_title("1. 3D Isometric CAD View (Global XYZ, mm)", color="#e2e8f0", fontsize=10, pad=8)
+    ax3d.set_title(
+        f"1. 3D Isometric CAD View (elev={elev:.0f}°, azim={azim:.0f}°, mm)",
+        color="#e2e8f0",
+        fontsize=10,
+        pad=8,
+    )
 
     # Eyeball & Cornea wireframe spheres
     u_s, v_s = np.mgrid[0 : 2 * np.pi : 24j, 0 : np.pi : 14j]
@@ -562,10 +574,16 @@ def save_cad_multiview_figure(layout: MechanicalLayout3D, out_path: str | Path) 
     ax3d.set_xlabel("Z (Optical Axis, mm)", color="#cbd5e1", fontsize=8)
     ax3d.set_ylabel("X (Horizontal, mm)", color="#cbd5e1", fontsize=8)
     ax3d.set_zlabel("Y (Vertical, mm)", color="#cbd5e1", fontsize=8)
-    ax3d.set_xlim(-22, 48)
-    ax3d.set_ylim(-28, 28)
-    ax3d.set_zlim(-28, 28)
-    ax3d.view_init(elev=18, azim=-58)
+    if target_xyz is not None:
+        tx, ty, tz = target_xyz
+        ax3d.set_xlim(tz - span_mm, tz + span_mm)
+        ax3d.set_ylim(tx - span_mm, tx + span_mm)
+        ax3d.set_zlim(ty - span_mm, ty + span_mm)
+    else:
+        ax3d.set_xlim(-22, 48)
+        ax3d.set_ylim(-28, 28)
+        ax3d.set_zlim(-28, 28)
+    ax3d.view_init(elev=elev, azim=azim)
     ax3d.tick_params(colors="#94a3b8", labelsize=7)
 
     # Helper for 2D orthographic engineering projections

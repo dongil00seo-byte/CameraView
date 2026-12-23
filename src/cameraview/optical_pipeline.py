@@ -265,3 +265,73 @@ class RealTimeOpticalPipeline:
             pupil_contour_distorted_uv=pupil_dist_contour,
             metrics=metrics,
         )
+
+    def simulate_chessboard_frame(
+        self,
+        squares: int = 10,
+        board_size_mm: float = 20.0,
+        offset_xyz_mm: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        tilt_yaw_deg: float = 0.0,
+        tilt_pitch_deg: float = 0.0,
+        options: PipelineOptions | None = None,
+    ) -> "ChessboardFrameResult":
+        """Simulate a physical NxN (default 10x10) chessboard at the Eye position through the optics."""
+        opts = options or PipelineOptions()
+        t0 = time.perf_counter()
+
+        scene = self.eye_renderer.render_chessboard_target(
+            squares=squares,
+            board_size_mm=board_size_mm,
+            offset_xyz_mm=offset_xyz_mm,
+            tilt_yaw_deg=tilt_yaw_deg,
+            tilt_pitch_deg=tilt_pitch_deg,
+        )
+        sim_ir = self.apply_optics(scene.ir_image, opts)
+
+        n_int = squares - 1
+        ideal_flat = scene.corners_ideal_uv.reshape(-1, 2)
+        dist_flat = self.map_ideal_uv_to_distorted(ideal_flat)
+        dist_grid = dist_flat.reshape(n_int, n_int, 2).astype(np.float32)
+
+        shifts = np.hypot(dist_flat[:, 0] - ideal_flat[:, 0], dist_flat[:, 1] - ideal_flat[:, 1])
+        valid = np.zeros(len(dist_flat), dtype=bool)
+        for i, (du, dv) in enumerate(dist_flat):
+            ui, vi = int(round(du)), int(round(dv))
+            if 0 <= ui < self.w and 0 <= vi < self.h and self._dense_ri[vi, ui] >= 0.08:
+                valid[i] = True
+
+        elapsed_ms = (time.perf_counter() - t0) * 1e3
+        valid_shifts = shifts[valid]
+        return ChessboardFrameResult(
+            ideal_ir=scene.ir_image,
+            simulated_ir=sim_ir,
+            corners_ideal_uv=scene.corners_ideal_uv,
+            corners_distorted_uv=dist_grid,
+            corner_valid_mask=valid.reshape(n_int, n_int),
+            squares=squares,
+            board_size_mm=board_size_mm,
+            visible_corners=int(np.sum(valid)),
+            total_corners=int(n_int * n_int),
+            mean_corner_shift_px=round(float(np.mean(valid_shifts)) if valid_shifts.size else 0.0, 2),
+            max_corner_shift_px=round(float(np.max(valid_shifts)) if valid_shifts.size else 0.0, 2),
+            frame_time_ms=round(elapsed_ms, 2),
+        )
+
+
+@dataclass
+class ChessboardFrameResult:
+    """Output bundle for a simulated 10x10 chessboard distortion check."""
+
+    ideal_ir: np.ndarray
+    simulated_ir: np.ndarray
+    corners_ideal_uv: np.ndarray  # (N-1, N-1, 2)
+    corners_distorted_uv: np.ndarray  # (N-1, N-1, 2)
+    corner_valid_mask: np.ndarray  # (N-1, N-1) bool
+    squares: int
+    board_size_mm: float
+    visible_corners: int
+    total_corners: int
+    mean_corner_shift_px: float
+    max_corner_shift_px: float
+    frame_time_ms: float
+

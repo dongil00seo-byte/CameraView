@@ -13,17 +13,24 @@
       <div>
         <h1 class="text-lg font-semibold tracking-tight">CameraView Phase 1 — 3D XYZ Mechanical CAD & Real-Time IR ET Simulator</h1>
         <p class="text-xs text-[var(--muted-foreground)] mt-0.5">
-          Code V <code>.seq</code> 직접 추출 3D 기구·광학 CAD (mm XYZ) + 실시간 3D 안구 / IR LED Corneal P1 Glint 시뮬레이터
+          Code V <code>.seq</code> 직접 추출 3D 기구·광학 CAD (자유 시점 제어) + 3D 안구/Glint 및 10×10 Chessboard 왜곡 검증 시뮬레이터
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2 text-xs">
-        <button id="btnPancake" class="px-3 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]">
-          Design A: Pancake + Oblique IR (.seq)
+        <button id="btnPancake" class="px-2.5 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]">
+          Design A: Pancake (.seq)
         </button>
-        <button id="btnBaseline" class="px-3 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
-          Design B: No-Pancake Baseline (.seq)
+        <button id="btnBaseline" class="px-2.5 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
+          Design B: Baseline (.seq)
         </button>
-        <button id="btnTier" class="px-3 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)]">
+        <span class="h-5 w-px bg-[var(--border)] hidden sm:inline-block"></span>
+        <button id="btnSceneEye" class="px-2.5 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]">
+          Scene: 3D Eye + Glints
+        </button>
+        <button id="btnSceneChess" class="px-2.5 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]">
+          Scene: 10×10 Chessboard
+        </button>
+        <button id="btnTier" class="px-2.5 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--secondary)] text-[var(--secondary-foreground)]">
           Mode: Tier 2 (PSF + RI)
         </button>
       </div>
@@ -40,11 +47,11 @@
         <div id="mCamPose" class="text-sm font-mono font-semibold mt-0.5 tabular-nums">3.8, -10.5, 35.0</div>
       </div>
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-2.5">
-        <div class="text-[var(--muted-foreground)]">Mean / Max Glint Shift</div>
+        <div id="mShiftLabel" class="text-[var(--muted-foreground)]">Mean / Max Glint Shift</div>
         <div id="mGlintShift" class="text-sm font-mono font-semibold mt-0.5 tabular-nums">-- px</div>
       </div>
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-2.5">
-        <div class="text-[var(--muted-foreground)]">Visible P1 Glints</div>
+        <div id="mVisLabel" class="text-[var(--muted-foreground)]">Visible P1 Glints</div>
         <div id="mGlintVis" class="text-sm font-mono font-semibold mt-0.5 tabular-nums">-- / 8</div>
       </div>
       <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-2.5">
@@ -65,7 +72,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex items-center gap-2">
               <span class="font-semibold text-sm">3D Mechanical & Optical CAD View (Global XYZ, mm)</span>
-              <span id="cadCamLabel" class="font-mono text-[var(--muted-foreground)]">Drag: Orbit · Wheel: Zoom</span>
+              <span class="font-mono text-[var(--muted-foreground)]">Drag: Orbit · Shift+Drag: Pan · Wheel: Zoom</span>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <button data-view="iso" class="cad-preset px-2 py-1 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]">3D Iso</button>
@@ -78,7 +85,35 @@
             </div>
           </div>
 
-          <canvas id="cvCad" width="760" height="420" class="w-full rounded border border-[var(--border)] cursor-grab active:cursor-grabbing"></canvas>
+          <canvas id="cvCad" width="760" height="410" class="w-full rounded border border-[var(--border)] cursor-grab active:cursor-grabbing"></canvas>
+
+          <!-- Custom 3D Iso Viewpoint Sliders (Bidirectionally synced with mouse drag/wheel) -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5 pt-1 text-xs border-t border-[var(--border)]">
+            <label class="block">
+              <div class="flex justify-between text-[var(--muted-foreground)]"><span>Azimuth</span><span id="vCadAz" class="font-mono text-[var(--foreground)]">-33°</span></div>
+              <input id="sCadAz" type="range" min="-180" max="180" step="1" value="-33" class="w-full accent-[var(--primary)]" />
+            </label>
+            <label class="block">
+              <div class="flex justify-between text-[var(--muted-foreground)]"><span>Elevation</span><span id="vCadEl" class="font-mono text-[var(--foreground)]">16°</span></div>
+              <input id="sCadEl" type="range" min="-89" max="89" step="1" value="16" class="w-full accent-[var(--primary)]" />
+            </label>
+            <label class="block">
+              <div class="flex justify-between text-[var(--muted-foreground)]"><span>Zoom</span><span id="vCadZoom" class="font-mono text-[var(--foreground)]">7.4×</span></div>
+              <input id="sCadZoom" type="range" min="3.5" max="32" step="0.2" value="7.4" class="w-full accent-[var(--primary)]" />
+            </label>
+            <label class="block">
+              <div class="flex justify-between text-[var(--muted-foreground)]"><span>Target X</span><span id="vCadTx" class="font-mono text-[var(--foreground)]">1.5</span></div>
+              <input id="sCadTx" type="range" min="-20" max="20" step="0.5" value="1.5" class="w-full accent-[var(--primary)]" />
+            </label>
+            <label class="block">
+              <div class="flex justify-between text-[var(--muted-foreground)]"><span>Target Y</span><span id="vCadTy" class="font-mono text-[var(--foreground)]">-2.5</span></div>
+              <input id="sCadTy" type="range" min="-20" max="20" step="0.5" value="-2.5" class="w-full accent-[var(--primary)]" />
+            </label>
+            <label class="block">
+              <div class="flex justify-between text-[var(--muted-foreground)]"><span>Target Z</span><span id="vCadTz" class="font-mono text-[var(--foreground)]">16.0</span></div>
+              <input id="sCadTz" type="range" min="-15" max="45" step="0.5" value="16" class="w-full accent-[var(--primary)]" />
+            </label>
+          </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-0.5">
             <div class="flex flex-wrap items-center gap-3 text-[var(--muted-foreground)]">
@@ -119,7 +154,7 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3 space-y-2">
             <div class="flex items-center justify-between text-xs">
-              <span class="font-medium">1. Ideal Oblique 3D Eye + P1 Glints (Pre-Optics)</span>
+              <span id="idealTitle" class="font-medium">1. Ideal Oblique 3D Eye + P1 Glints (Pre-Optics)</span>
               <span id="epLabel" class="font-mono text-[var(--muted-foreground)]">17.7° oblique</span>
             </div>
             <canvas id="cvIdeal" width="320" height="240" class="w-full rounded border border-[var(--border)]"></canvas>
@@ -129,7 +164,7 @@
               <span id="simTitle" class="font-medium">2. Simulated IR ET View (Through Pancake)</span>
               <label class="flex items-center gap-1.5 text-[var(--muted-foreground)] cursor-pointer">
                 <input id="chkOverlay" type="checkbox" checked class="accent-[var(--primary)]" />
-                Glint Vectors
+                <span id="overlayLabel">Glint Vectors</span>
               </label>
             </div>
             <canvas id="cvSim" width="320" height="240" class="w-full rounded border border-[var(--border)]"></canvas>
@@ -137,21 +172,44 @@
         </div>
       </div>
 
-      <!-- Interactive 3D Eye & IR LED Controls -->
+      <!-- Interactive Target (Eye / Chessboard) & IR LED Controls -->
       <div class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-lg p-4 space-y-4 text-xs">
         <div class="flex items-center justify-between border-b border-[var(--border)] pb-2">
-          <span class="font-semibold text-sm">3D Eye & IR LED Controls</span>
+          <span class="font-semibold text-sm">Target & IR Illumination Controls</span>
           <button id="btnReset" class="px-2 py-1 rounded border border-[var(--border)] hover:bg-[var(--secondary)]">Reset</button>
         </div>
 
-        <div class="space-y-2.5">
-          <div class="font-medium text-[var(--muted-foreground)] uppercase tracking-wider">3D Eyeball Gaze & Eyebox (Synced to CAD)</div>
+        <!-- Chessboard Options (Visible in Chess Mode) -->
+        <div id="chessControls" class="hidden space-y-2.5 pb-2 border-b border-[var(--border)]">
+          <div class="font-medium text-[var(--muted-foreground)] uppercase tracking-wider">10×10 Chessboard Target (at Eye Plane)</div>
           <label class="block">
-            <div class="flex justify-between"><span>Gaze Yaw</span><span id="vYaw" class="font-mono">8°</span></div>
+            <div class="flex justify-between"><span>Board Size (mm)</span><span id="vChessSize" class="font-mono">20.0 mm</span></div>
+            <input id="sChessSize" type="range" min="10" max="28" step="1" value="20" class="w-full accent-[var(--primary)]" />
+          </label>
+          <label class="block">
+            <div class="flex justify-between"><span>Grid Squares (N×N)</span><span id="vChessN" class="font-mono">10×10</span></div>
+            <input id="sChessN" type="range" min="4" max="14" step="2" value="10" class="w-full accent-[var(--primary)]" />
+          </label>
+          <div class="flex items-center justify-between gap-2 text-[var(--muted-foreground)]">
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="chkChessVectors" type="checkbox" checked class="accent-[var(--primary)]" />
+              Show Shift Vectors
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer">
+              <input id="chkChessTilt" type="checkbox" class="accent-[var(--primary)]" />
+              Apply Yaw/Pitch Tilt
+            </label>
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <div class="font-medium text-[var(--muted-foreground)] uppercase tracking-wider">3D Position (Eyebox) & Orientation</div>
+          <label class="block">
+            <div class="flex justify-between"><span>Gaze / Target Yaw</span><span id="vYaw" class="font-mono">8°</span></div>
             <input id="sYaw" type="range" min="-28" max="28" step="1" value="8" class="w-full accent-[var(--primary)]" />
           </label>
           <label class="block">
-            <div class="flex justify-between"><span>Gaze Pitch</span><span id="vPitch" class="font-mono">-5°</span></div>
+            <div class="flex justify-between"><span>Gaze / Target Pitch</span><span id="vPitch" class="font-mono">-5°</span></div>
             <input id="sPitch" type="range" min="-22" max="22" step="1" value="-5" class="w-full accent-[var(--primary)]" />
           </label>
           <label class="block">
@@ -166,17 +224,19 @@
             <div class="flex justify-between"><span>Eye Relief ΔZ (mm)</span><span id="vEz" class="font-mono">0.0 mm</span></div>
             <input id="sEz" type="range" min="-3" max="3" step="0.2" value="0" class="w-full accent-[var(--primary)]" />
           </label>
-          <label class="block">
-            <div class="flex justify-between"><span>Pupil Diameter</span><span id="vPupil" class="font-mono">3.8 mm</span></div>
-            <input id="sPupil" type="range" min="2.0" max="6.5" step="0.1" value="3.8" class="w-full accent-[var(--primary)]" />
-          </label>
-          <label class="block">
-            <div class="flex justify-between"><span>Eyelid Openness</span><span id="vLid" class="font-mono">0.85</span></div>
-            <input id="sLid" type="range" min="0.15" max="1.0" step="0.05" value="0.85" class="w-full accent-[var(--primary)]" />
-          </label>
+          <div id="eyeOnlyControls" class="space-y-2.5">
+            <label class="block">
+              <div class="flex justify-between"><span>Pupil Diameter</span><span id="vPupil" class="font-mono">3.8 mm</span></div>
+              <input id="sPupil" type="range" min="2.0" max="6.5" step="0.1" value="3.8" class="w-full accent-[var(--primary)]" />
+            </label>
+            <label class="block">
+              <div class="flex justify-between"><span>Eyelid Openness</span><span id="vLid" class="font-mono">0.85</span></div>
+              <input id="sLid" type="range" min="0.15" max="1.0" step="0.05" value="0.85" class="w-full accent-[var(--primary)]" />
+            </label>
+          </div>
         </div>
 
-        <div class="space-y-2.5 pt-2 border-t border-[var(--border)]">
+        <div id="ledPanel" class="space-y-2.5 pt-2 border-t border-[var(--border)]">
           <div class="font-medium text-[var(--muted-foreground)] uppercase tracking-wider">3D IR LED Ring (850 nm)</div>
           <label class="block">
             <div class="flex justify-between"><span>LED Ring Radius</span><span id="vLedR" class="font-mono">17.5 mm</span></div>
@@ -208,12 +268,13 @@
 const LENS_DATA = __LENS_DATA_JSON__;
 
 const state = {
-  activeKey: "pancake", tier2: true, overlay: true,
+  activeKey: "pancake", sceneMode: "eye", tier2: true, overlay: true,
   yaw: 8, pitch: -5, ex: 0, ey: 0, ez: 0,
   pupil: 3.8, lid: 0.85, ledR: 17.5, ledZ: 14.5, ledRot: 22.5,
   ledEnabled: [true, true, true, true, true, true, true, true],
-  // 3D CAD Orbit camera (azimuth around Y, elevation above XZ, target XYZ, zoom px/mm)
-  cadAz: -0.58, cadEl: 0.28, cadZoom: 7.4, cadTarget: [1.5, -2.5, 16.0], cadPreset: "iso",
+  chessSize: 20.0, chessN: 10, chessVectors: true, chessTilt: false,
+  // 3D CAD Orbit camera (azimuth deg, elevation deg, zoom px/mm, target XYZ mm)
+  cadAzDeg: -33, cadElDeg: 16, cadZoom: 7.4, cadTarget: [1.5, -2.5, 16.0], cadPreset: "iso",
   showRays: true, showGlintRays: true, showGrid: true,
 };
 
@@ -303,69 +364,48 @@ function solveP1Glint(ledPos, camPos, cCenter, cRad, gaze, limbusR, eyeCenter, o
   return [px, py, pz];
 }
 
-// ---------- 3D MECHANICAL CAD ENGINE (Exact .seq sag + 6-DOF global XYZ) ----------
+// ---------- 3D MECHANICAL CAD ENGINE ----------
 function evalSag(surf, r) {
   if (!surf.r && !surf.a4 && !surf.a6) return 0;
-  const r2 = r*r;
-  let z = 0;
-  if (surf.r) {
-    const c = 1 / surf.r;
-    const disc = Math.max(1e-6, 1 - (1 + surf.k)*c*c*r2);
-    z = (c*r2) / (1 + Math.sqrt(disc));
-  }
+  const r2 = r*r; let z = 0;
+  if (surf.r) { const c = 1/surf.r; z = (c*r2)/(1 + Math.sqrt(Math.max(1e-6, 1 - (1+surf.k)*c*c*r2))); }
   return z + surf.a4*r2*r2 + surf.a6*r2*r2*r2;
 }
 function localToWorld(surf, lx, ly, lz) {
   const R = surf.rot, o = surf.xyz;
-  return [
-    R[0][0]*lx + R[0][1]*ly + R[0][2]*lz + o[0],
-    R[1][0]*lx + R[1][1]*ly + R[1][2]*lz + o[1],
-    R[2][0]*lx + R[2][1]*ly + R[2][2]*lz + o[2],
-  ];
+  return [R[0][0]*lx+R[0][1]*ly+R[0][2]*lz+o[0], R[1][0]*lx+R[1][1]*ly+R[1][2]*lz+o[1], R[2][0]*lx+R[2][1]*ly+R[2][2]*lz+o[2]];
 }
 function projectCad(pt) {
   const cw = cvCad.width, ch = cvCad.height;
-  // Translate relative to orbit target
-  const x = pt[0] - state.cadTarget[0], y = pt[1] - state.cadTarget[1], z = pt[2] - state.cadTarget[2];
-  // Rotate world so optical +Z runs horizontally to the right at az=0, el=0 (Side Y-Z view!)
-  const ca = Math.cos(state.cadAz), sa = Math.sin(state.cadAz);
-  const ce = Math.cos(state.cadEl), se = Math.sin(state.cadEl);
-  // Horizontal screen axis at az=0 is +Z, depth is +X, vertical is +Y
-  const xr = z * ca - x * sa;
-  const zr = z * sa + x * ca;
-  const yr = y * ce - zr * se;
-  const depth = y * se + zr * ce;
-  // Mild perspective for 3D Iso, pure orthographic for engineering presets
-  const persp = (state.cadPreset === "iso" || state.cadPreset === "zoom_ir") ? (260 / Math.max(60, 260 - depth)) : 1.0;
+  const x = pt[0]-state.cadTarget[0], y = pt[1]-state.cadTarget[1], z = pt[2]-state.cadTarget[2];
+  const az = state.cadAzDeg * Math.PI / 180, el = state.cadElDeg * Math.PI / 180;
+  const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+  const xr = z*ca - x*sa, zr = z*sa + x*ca, yr = y*ce - zr*se, depth = y*se + zr*ce;
+  const isOrtho = state.cadPreset === "yz" || state.cadPreset === "xz" || state.cadPreset === "xy";
+  const persp = isOrtho ? 1.0 : (260 / Math.max(60, 260 - depth));
   const sc = state.cadZoom * persp;
-  return [cw * 0.5 + xr * sc, ch * 0.5 - yr * sc, depth];
+  return [cw*0.5 + xr*sc, ch*0.5 - yr*sc, depth];
 }
 function drawPoly3D(pts, stroke, fill, lw = 1.2, dash = [], close = false) {
   if (!pts.length) return;
-  ctxCad.save();
-  ctxCad.beginPath();
+  ctxCad.save(); ctxCad.beginPath();
   for (let i = 0; i < pts.length; i++) {
     const p = projectCad(pts[i]);
     if (i === 0) ctxCad.moveTo(p[0], p[1]); else ctxCad.lineTo(p[0], p[1]);
   }
   if (close) ctxCad.closePath();
   if (fill) { ctxCad.fillStyle = fill; ctxCad.fill(); }
-  if (stroke) {
-    ctxCad.strokeStyle = stroke; ctxCad.lineWidth = lw;
-    if (dash.length) ctxCad.setLineDash(dash);
-    ctxCad.stroke();
-  }
+  if (stroke) { ctxCad.strokeStyle = stroke; ctxCad.lineWidth = lw; if (dash.length) ctxCad.setLineDash(dash); ctxCad.stroke(); }
   ctxCad.restore();
 }
 
-function drawCadView(eyeState) {
+function drawCadView(sceneState) {
   const d = LENS_DATA[state.activeKey], cad = d.cad;
   const isLight = document.documentElement.classList.contains("light");
   const cw = cvCad.width, ch = cvCad.height;
   ctxCad.fillStyle = isLight ? "#f8fafc" : "#0b1117";
   ctxCad.fillRect(0, 0, cw, ch);
 
-  // 1) Engineering mm Grid on Y=0 (XZ floor) and X=0 (YZ midplane)
   if (state.showGrid) {
     const gCol = isLight ? "rgba(100,116,139,0.18)" : "rgba(148,163,184,0.13)";
     if (state.cadPreset === "xy") {
@@ -380,150 +420,117 @@ function drawCadView(eyeState) {
       for (let z = -20; z <= 50; z += 10) drawPoly3D([[0, -28, z], [0, 28, z]], gCol, null, 0.8);
       for (let y = -20; y <= 20; y += 10) drawPoly3D([[0, y, -20], [0, y, 50]], gCol, null, 0.8);
     }
-    // Z mm ruler labels along bottom of grid
     ctxCad.fillStyle = isLight ? "#475569" : "#64748b";
     ctxCad.font = "11px monospace";
     for (let z = -10; z <= 40; z += 10) {
       const pt = projectCad([0, -26, z]);
-      if (pt[0] > 15 && pt[0] < cw - 20 && pt[1] > 15 && pt[1] < ch - 8) {
-        ctxCad.fillText(`Z=${z}`, pt[0] - 12, pt[1] + 12);
-      }
+      if (pt[0] > 15 && pt[0] < cw - 20 && pt[1] > 15 && pt[1] < ch - 8) ctxCad.fillText(`Z=${z}`, pt[0] - 12, pt[1] + 12);
     }
   }
 
-  // 2) Optical Axes: Pancake Axis (+Z) & Oblique IR Camera Axis
+  // Optical axes
   drawPoly3D([[0, 0, -18], [0, 0, 42]], isLight ? "#64748b" : "#475569", null, 1.1, [5, 4]);
   const cb = cad.surfs.find(s => s.lbl === "IR_CAM_COORD_BREAK");
   if (cb) {
-    const cz = [cb.rot[0][2], cb.rot[1][2], cb.rot[2][2]];
-    const o = cb.xyz;
-    drawPoly3D(
-      [[o[0]-38*cz[0], o[1]-38*cz[1], o[2]-38*cz[2]], [o[0]+14*cz[0], o[1]+14*cz[1], o[2]+14*cz[2]]],
-      "#f59e0b", null, 1.3, [7, 3, 2, 3]
-    );
+    const cz = [cb.rot[0][2], cb.rot[1][2], cb.rot[2][2]], o = cb.xyz;
+    drawPoly3D([[o[0]-38*cz[0], o[1]-38*cz[1], o[2]-38*cz[2]], [o[0]+14*cz[0], o[1]+14*cz[1], o[2]+14*cz[2]]], "#f59e0b", null, 1.3, [7, 3, 2, 3]);
   }
 
-  // 3) 3D Human Eyeball + Cornea + Live Gaze Vector
-  const { eyeC, cornC, gaze, leds, glints } = eyeState;
-  const drawSphereWire = (c, r, col) => {
-    for (const plane of [0, 1, 2]) {
-      const pts = [];
-      for (let k = 0; k <= 36; k++) {
-        const a = (k/36)*Math.PI*2;
-        if (plane === 0) pts.push([c[0]+r*Math.cos(a), c[1]+r*Math.sin(a), c[2]]);
-        else if (plane === 1) pts.push([c[0], c[1]+r*Math.cos(a), c[2]+r*Math.sin(a)]);
-        else pts.push([c[0]+r*Math.cos(a), c[1], c[2]+r*Math.sin(a)]);
+  // Target at Eye position: EITHER 3D Eyeball+Cornea OR 3D 10x10 Chessboard Plane!
+  const { eyeC, cornC, gaze, leds, glints, chessBasis } = sceneState;
+  if (state.sceneMode === "chess" && chessBasis) {
+    const { center, br, bu, half, n } = chessBasis;
+    const cell = (2 * half) / n;
+    for (let iy = 0; iy < n; iy++) {
+      for (let ix = 0; ix < n; ix++) {
+        const x0 = -half + ix*cell, x1 = x0 + cell, y0 = -half + iy*cell, y1 = y0 + cell;
+        const sq = [
+          [center[0]+x0*br[0]+y0*bu[0], center[1]+x0*br[1]+y0*bu[1], center[2]+x0*br[2]+y0*bu[2]],
+          [center[0]+x1*br[0]+y0*bu[0], center[1]+x1*br[1]+y0*bu[1], center[2]+x1*br[2]+y0*bu[2]],
+          [center[0]+x1*br[0]+y1*bu[0], center[1]+x1*br[1]+y1*bu[1], center[2]+x1*br[2]+y1*bu[2]],
+          [center[0]+x0*br[0]+y1*bu[0], center[1]+x0*br[1]+y1*bu[1], center[2]+x0*br[2]+y1*bu[2]],
+        ];
+        const isW = ((ix + iy) % 2) === 0;
+        drawPoly3D(sq, "rgba(148,163,184,0.35)", isW ? "rgba(241,245,249,0.85)" : "rgba(15,23,42,0.92)", 0.5, [], true);
       }
-      drawPoly3D(pts, col, null, 1.0);
     }
-  };
-  drawSphereWire(eyeC, 12.0, isLight ? "rgba(71,85,105,0.55)" : "rgba(148,163,184,0.45)");
-  drawSphereWire(cornC, 7.8, "rgba(56,189,248,0.65)");
-  const apex = [cornC[0]+7.8*gaze[0], cornC[1]+7.8*gaze[1], cornC[2]+7.8*gaze[2]];
-  drawPoly3D([eyeC, [apex[0]+5*gaze[0], apex[1]+5*gaze[1], apex[2]+5*gaze[2]]], "#38bdf8", null, 1.6);
+    const framePts = [
+      [center[0]-half*br[0]-half*bu[0], center[1]-half*br[1]-half*bu[1], center[2]-half*br[2]-half*bu[2]],
+      [center[0]+half*br[0]-half*bu[0], center[1]+half*br[1]-half*bu[1], center[2]+half*br[2]-half*bu[2]],
+      [center[0]+half*br[0]+half*bu[0], center[1]+half*br[1]+half*bu[1], center[2]+half*br[2]+half*bu[2]],
+      [center[0]-half*br[0]+half*bu[0], center[1]-half*br[1]+half*bu[1], center[2]-half*br[2]+half*bu[2]],
+    ];
+    drawPoly3D(framePts, "#38bdf8", null, 1.5, [], true);
+  } else {
+    const drawSphereWire = (c, r, col) => {
+      for (const plane of [0, 1, 2]) {
+        const pts = [];
+        for (let k = 0; k <= 36; k++) {
+          const a = (k/36)*Math.PI*2;
+          if (plane === 0) pts.push([c[0]+r*Math.cos(a), c[1]+r*Math.sin(a), c[2]]);
+          else if (plane === 1) pts.push([c[0], c[1]+r*Math.cos(a), c[2]+r*Math.sin(a)]);
+          else pts.push([c[0]+r*Math.cos(a), c[1], c[2]+r*Math.sin(a)]);
+        }
+        drawPoly3D(pts, col, null, 1.0);
+      }
+    };
+    drawSphereWire(eyeC, 12.0, isLight ? "rgba(71,85,105,0.55)" : "rgba(148,163,184,0.45)");
+    drawSphereWire(cornC, 7.8, "rgba(56,189,248,0.65)");
+    const apex = [cornC[0]+7.8*gaze[0], cornC[1]+7.8*gaze[1], cornC[2]+7.8*gaze[2]];
+    drawPoly3D([eyeC, [apex[0]+5*gaze[0], apex[1]+5*gaze[1], apex[2]+5*gaze[2]]], "#38bdf8", null, 1.6);
+  }
 
-  // 4) 3D Lens Elements (Pancake L1/L2 + Tilted IR L1/L2/L3)
+  // Lens elements
   for (const el of cad.els) {
-    const sf = cad.surfs[el.fi], sb = cad.surfs[el.bi], ca = el.ca;
-    const isPk = el.cat === "pancake";
+    const sf = cad.surfs[el.fi], sb = cad.surfs[el.bi], ca = el.ca, isPk = el.cat === "pancake";
     const stroke = isPk ? "rgba(56,189,248,0.88)" : "rgba(245,158,11,0.95)";
     const fill = isPk ? "rgba(56,189,248,0.14)" : "rgba(245,158,11,0.28)";
-
-    // Curved YZ and XZ meridian cross-sections
     for (const axis of ["y", "x"]) {
       const prof = [];
-      for (let k = 0; k <= 20; k++) {
-        const s = -ca + (2*ca*k)/20;
-        const z = evalSag(sf, Math.abs(s));
-        prof.push(axis === "y" ? localToWorld(sf, 0, s, z) : localToWorld(sf, s, 0, z));
-      }
-      for (let k = 20; k >= 0; k--) {
-        const s = -ca + (2*ca*k)/20;
-        const z = evalSag(sb, Math.abs(s));
-        prof.push(axis === "y" ? localToWorld(sb, 0, s, z) : localToWorld(sb, s, 0, z));
-      }
-      drawPoly3D(prof, stroke, (axis === "y" || state.cadPreset === "xz") ? fill : null, isPk ? 1.2 : 1.4, [], true);
+      for (let k = 0; k <= 20; k++) { const s = -ca+(2*ca*k)/20, z = evalSag(sf, Math.abs(s)); prof.push(axis==="y" ? localToWorld(sf,0,s,z) : localToWorld(sf,s,0,z)); }
+      for (let k = 20; k >= 0; k--) { const s = -ca+(2*ca*k)/20, z = evalSag(sb, Math.abs(s)); prof.push(axis==="y" ? localToWorld(sb,0,s,z) : localToWorld(sb,s,0,z)); }
+      drawPoly3D(prof, stroke, (axis==="y"||state.cadPreset==="xz") ? fill : null, isPk ? 1.2 : 1.4, [], true);
     }
-
-    // 3D front & back circular clear-aperture rims + mechanical outer edge ribs
-    const fRim = [], bRim = [];
-    const zfRim = evalSag(sf, ca), zbRim = evalSag(sb, ca);
-    for (let k = 0; k < 36; k++) {
-      const a = (k/36)*Math.PI*2;
-      fRim.push(localToWorld(sf, ca*Math.cos(a), ca*Math.sin(a), zfRim));
-      bRim.push(localToWorld(sb, ca*Math.cos(a), ca*Math.sin(a), zbRim));
-    }
+    const fRim = [], bRim = [], zfRim = evalSag(sf, ca), zbRim = evalSag(sb, ca);
+    for (let k = 0; k < 36; k++) { const a = (k/36)*Math.PI*2; fRim.push(localToWorld(sf, ca*Math.cos(a), ca*Math.sin(a), zfRim)); bRim.push(localToWorld(sb, ca*Math.cos(a), ca*Math.sin(a), zbRim)); }
     drawPoly3D(fRim, stroke, null, 1.1, [], true);
     drawPoly3D(bRim, stroke, null, 1.0, [], true);
     for (let k = 0; k < 36; k += 6) drawPoly3D([fRim[k], bRim[k]], stroke, null, 0.7);
   }
 
-  // 5) IR Aperture Stop Ring & Tilted IR CMOS Sensor Rectangle
+  // Stop ring & IR CMOS sensor
   const stoS = cad.surfs.find(s => s.sto);
   if (stoS) {
     const sRing = [];
-    for (let k = 0; k <= 28; k++) {
-      const a = (k/28)*Math.PI*2;
-      sRing.push(localToWorld(stoS, stoS.cir*Math.cos(a), stoS.cir*Math.sin(a), 0));
-    }
+    for (let k = 0; k <= 28; k++) { const a = (k/28)*Math.PI*2; sRing.push(localToWorld(stoS, stoS.cir*Math.cos(a), stoS.cir*Math.sin(a), 0)); }
     drawPoly3D(sRing, "#f43f5e", null, 2.2);
   }
   const senS = cad.surfs[cad.surfs.length - 1];
-  const hw = 1.28, hh = 0.96;
-  const senRect = [
-    localToWorld(senS, -hw, -hh, 0), localToWorld(senS, hw, -hh, 0),
-    localToWorld(senS, hw, hh, 0), localToWorld(senS, -hw, hh, 0)
-  ];
-  drawPoly3D(senRect, "#10b981", "rgba(16,185,129,0.55)", 2.0, [], true);
+  drawPoly3D([localToWorld(senS,-1.28,-0.96,0), localToWorld(senS,1.28,-0.96,0), localToWorld(senS,1.28,0.96,0), localToWorld(senS,-1.28,0.96,0)], "#10b981", "rgba(16,185,129,0.55)", 2.0, [], true);
 
-  // 6) Real Traced 3D Skew Ray Bundle (Eye -> Pancake -> IR Camera -> Sensor)
-  if (state.showRays) {
-    for (const r of cad.rays) {
-      drawPoly3D(r.p, r.c, null, r.g === "chief" ? 1.45 : 0.75);
-    }
-  }
+  if (state.showRays) for (const r of cad.rays) drawPoly3D(r.p, r.c, null, r.g === "chief" ? 1.45 : 0.75);
 
-  // 7) Live 3D IR LEDs + Live Corneal P1 Glint Bounce Rays
   for (const led of leds) {
     const p2 = projectCad(led.pos);
     ctxCad.fillStyle = led.enabled ? "#ef4444" : "#64748b";
-    ctxCad.beginPath();
-    ctxCad.arc(p2[0], p2[1], led.enabled ? 3.8 : 2.5, 0, Math.PI*2);
-    ctxCad.fill();
+    ctxCad.beginPath(); ctxCad.arc(p2[0], p2[1], led.enabled ? 3.8 : 2.5, 0, Math.PI*2); ctxCad.fill();
   }
-  if (state.showGlintRays) {
-    for (const g of glints) {
-      if (!g.p3) continue;
-      const led = leds[g.id];
-      drawPoly3D([led.pos, g.p3, d.ep.pos], "rgba(239,68,68,0.68)", null, 1.0, [3, 3]);
-    }
+  if (state.showGlintRays && state.sceneMode === "eye") {
+    for (const g of glints) if (g.p3) drawPoly3D([leds[g.id].pos, g.p3, d.ep.pos], "rgba(239,68,68,0.68)", null, 1.0, [3, 3]);
   }
 
-  // 8) 3D XYZ Coordinate Triad (Bottom-Left HUD)
-  const ox = 48, oy = ch - 44, tLen = 28;
-  const axes = [
-    { v: [1, 0, 0], lbl: "+X", col: "#ef4444" },
-    { v: [0, 1, 0], lbl: "+Y", col: "#22c55e" },
-    { v: [0, 0, 1], lbl: "+Z", col: "#38bdf8" },
-  ];
-  const p0 = projectCad([0, 0, 0]);
-  for (const ax of axes) {
+  // XYZ Triad HUD
+  const ox = 48, oy = ch - 44, tLen = 28, p0 = projectCad([0,0,0]);
+  for (const ax of [{v:[1,0,0],lbl:"+X",col:"#ef4444"},{v:[0,1,0],lbl:"+Y",col:"#22c55e"},{v:[0,0,1],lbl:"+Z",col:"#38bdf8"}]) {
     const p1 = projectCad([ax.v[0]*10, ax.v[1]*10, ax.v[2]*10]);
-    const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dn = Math.hypot(dx, dy) || 1;
+    const dx = p1[0]-p0[0], dy = p1[1]-p0[1], dn = Math.hypot(dx, dy) || 1;
     const ex = ox + (dx/dn)*tLen, ey = oy + (dy/dn)*tLen;
     ctxCad.strokeStyle = ax.col; ctxCad.lineWidth = 2;
     ctxCad.beginPath(); ctxCad.moveTo(ox, oy); ctxCad.lineTo(ex, ey); ctxCad.stroke();
-    ctxCad.fillStyle = ax.col; ctxCad.font = "bold 11px monospace";
-    ctxCad.fillText(ax.lbl, ex + 3, ey + 4);
+    ctxCad.fillStyle = ax.col; ctxCad.font = "bold 11px monospace"; ctxCad.fillText(ax.lbl, ex+3, ey+4);
   }
-
-  // 9) Key Callout Labels
-  const labelPt = (pt, txt, col, dx=6, dy=-6) => {
-    const p = projectCad(pt);
-    ctxCad.fillStyle = col; ctxCad.font = "11px monospace";
-    ctxCad.fillText(txt, p[0] + dx, p[1] + dy);
-  };
-  labelPt([0, 13, -6], "Eye (0,0,0)", isLight ? "#334155" : "#cbd5e1", -28, -4);
+  const labelPt = (pt, txt, col, dx=6, dy=-6) => { const p = projectCad(pt); ctxCad.fillStyle = col; ctxCad.font = "11px monospace"; ctxCad.fillText(txt, p[0]+dx, p[1]+dy); };
+  labelPt([0, 13, -4], state.sceneMode === "chess" ? `${state.chessN}×${state.chessN} Chess (0,0,0)` : "Eye (0,0,0)", isLight ? "#334155" : "#cbd5e1", -36, -4);
   if (state.activeKey === "pancake") labelPt([0, 26.5, 20], "Pancake L1/L2 (Z=16..24.4)", "#38bdf8", -45, -6);
   labelPt(cad.ir_vtx, "IR Cam (3.8,-10.5,35.0)", "#f59e0b", 8, 16);
   labelPt(cad.sen_c, "Sensor", "#10b981", 6, -4);
@@ -535,19 +542,27 @@ function updateMetadataUI() {
   document.getElementById("mCamPose").textContent = `${cad.ir_vtx.join(", ")} (${d.ep.oblique_deg}°)`;
   document.getElementById("mRiSpot").textContent = `${d.verify.mean_ri} · ${d.verify.spot_um} μm`;
   document.getElementById("mVerify").textContent = `${d.verify.psnr} dB · ${d.verify.glint_rms} px`;
+  const isChess = state.sceneMode === "chess";
+  document.getElementById("idealTitle").textContent = isChess
+    ? `1. Ideal Oblique ${state.chessN}×${state.chessN} Chessboard (${state.chessSize.toFixed(0)} mm at Eye)`
+    : "1. Ideal Oblique 3D Eye + P1 Glints (Pre-Optics)";
   document.getElementById("simTitle").textContent =
     state.activeKey === "pancake" ? "2. Simulated IR ET View (Through Pancake)" : "2. Simulated IR ET View (No-Pancake Baseline)";
+  document.getElementById("overlayLabel").textContent = isChess ? "Distorted Grid" : "Glint Vectors";
+  document.getElementById("mShiftLabel").textContent = isChess ? "Mean / Max Corner Shift" : "Mean / Max Glint Shift";
+  document.getElementById("mVisLabel").textContent = isChess ? "Visible Chess Corners" : "Visible P1 Glints";
+  document.getElementById("chessControls").classList.toggle("hidden", !isChess);
+  document.getElementById("eyeOnlyControls").classList.toggle("hidden", isChess);
+
   document.getElementById("mechSummary").innerHTML =
     `Prescription: <b>${d.filename}</b><br>` +
     (state.activeKey === "pancake" ? `Pancake L1/L2: Z = 16.0 → 24.4 mm (CIR 26.0 mm)<br>` : `Pancake: None (Air gap 35.0 mm)<br>`) +
     `IR Break XYZ: (${cad.ir_vtx.join(", ")}) mm · Tilt ADE 16.7°, BDE 6.2°<br>` +
     `IR Sensor XYZ: (${cad.sen_c.join(", ")}) mm (2.56 × 1.92 mm)`;
 
-  const tbody = document.getElementById("xyzTableBody");
-  tbody.innerHTML = cad.surfs.map(s => `
+  document.getElementById("xyzTableBody").innerHTML = cad.surfs.map(s => `
     <tr class="border-b border-[var(--border)]/50">
-      <td class="py-1 pr-2">${s.i}</td>
-      <td class="py-1 pr-2">${s.lbl}</td>
+      <td class="py-1 pr-2">${s.i}</td><td class="py-1 pr-2">${s.lbl}</td>
       <td class="py-1 pr-2 text-right">${s.xyz[0].toFixed(2)}</td>
       <td class="py-1 pr-2 text-right">${s.xyz[1].toFixed(2)}</td>
       <td class="py-1 pr-2 text-right">${s.xyz[2].toFixed(2)}</td>
@@ -557,92 +572,8 @@ function updateMetadataUI() {
     </tr>`).join("");
 }
 
-function renderAll() {
-  const t0 = performance.now(), key = state.activeKey, d = LENS_DATA[key], ep = d.ep, lt = getLensTables(key);
-  const dirs = lt.dirs;
-  const yaw = state.yaw * Math.PI / 180, pitch = state.pitch * Math.PI / 180;
-  const gx = Math.cos(pitch)*Math.sin(yaw), gy = Math.sin(pitch), gz = Math.cos(pitch)*Math.cos(yaw);
-  const gaze = [gx, gy, gz];
-  let rx = gz, ry = 0, rz = -gx; const rn = Math.hypot(rx, ry, rz) || 1; rx /= rn; rz /= rn;
-  const ux = gy*rz - gz*ry, uy = gz*rx - gx*rz, uz = gx*ry - gy*rx;
-
-  const eyeR = 12.0, cRad = 7.8, cOff = 5.4, limbusR = 5.7, pupilR = state.pupil * 0.5;
-  const eyeC = [state.ex, state.ey, state.ez - (cOff + cRad)];
-  const cornC = [eyeC[0] + cOff*gx, eyeC[1] + cOff*gy, eyeC[2] + cOff*gz];
-  const rox = ep.pos[0], roy = ep.pos[1], roz = ep.pos[2];
-  const ocBx = rox-eyeC[0], ocBy = roy-eyeC[1], ocBz = roz-eyeC[2], cB = ocBx*ocBx+ocBy*ocBy+ocBz*ocBz-eyeR*eyeR;
-  const ocCx = rox-cornC[0], ocCy = roy-cornC[1], ocCz = roz-cornC[2], cC = ocCx*ocCx+ocCy*ocCy+ocCz*ocCz-cRad*cRad;
-  const skinZ = state.ez - 2.2, op = state.lid;
-
-  const leds = [];
-  let lxSum = 0, lySum = 0, lzSum = 0, nOn = 0;
-  for (let i = 0; i < 8; i++) {
-    const a = (state.ledRot + i * 45) * Math.PI / 180;
-    const pos = [state.ledR * Math.cos(a), state.ledR * Math.sin(a), state.ledZ];
-    leds.push({ id: i, pos, enabled: state.ledEnabled[i] });
-    if (state.ledEnabled[i]) { lxSum += pos[0]; lySum += pos[1]; lzSum += pos[2]; nOn++; }
-  }
-  const lAvg = nOn > 0 ? [lxSum/nOn, lySum/nOn, lzSum/nOn] : [0, 0, 15], lScale = nOn > 0 ? 0.85 : 0;
-
-  for (let v = 0; v < H; v++) {
-    const rO = v * W;
-    for (let u = 0; u < W; u++) {
-      const idx = rO + u, o3 = idx*3, dx = dirs[o3], dy = dirs[o3+1], dz = dirs[o3+2];
-      const bB = dx*ocBx+dy*ocBy+dz*ocBz, dB = bB*bB - cB;
-      let hitB = dB > 0, tB = hitB ? -bB - Math.sqrt(dB) : 1e6; if (tB <= 0) hitB = false;
-      const bC = dx*ocCx+dy*ocCy+dz*ocCz, dC = bC*bC - cC;
-      let hitC = dC > 0, tC = hitC ? -bC - Math.sqrt(dC) : 1e6, useC = false;
-      if (hitC && tC > 0) {
-        const pcx = rox+tC*dx-cornC[0], pcy = roy+tC*dy-cornC[1], pcz = roz+tC*dz-cornC[2], ax = pcx*gx+pcy*gy+pcz*gz;
-        if (ax > 0) {
-          const lx = pcx-ax*gx, ly = pcy-ax*gy, lz = pcz-ax*gz;
-          if (lx*lx+ly*ly+lz*lz <= limbusR*limbusR && tC <= tB + 0.5) useC = true;
-        }
-      }
-      const hitEye = hitB || useC, tEye = useC ? tC : tB;
-      const tUse = hitEye ? tEye : (dz < -1e-5 ? (skinZ - roz)/dz : 45);
-      const px = rox+tUse*dx, py = roy+tUse*dy, pz = roz+tUse*dz;
-      const xRel = px-eyeC[0], yRel = py-eyeC[1], [yUp, yLo] = lidBounds(xRel, op);
-      const inFis = yRel <= yUp && yRel >= yLo && Math.abs(xRel) <= 14, eyeVis = hitEye && inFis;
-      let alb, nx, ny, nz;
-      if (eyeVis) {
-        if (useC) { nx=(px-cornC[0])/cRad; ny=(py-cornC[1])/cRad; nz=(pz-cornC[2])/cRad; }
-        else { nx=(px-eyeC[0])/eyeR; ny=(py-eyeC[1])/eyeR; nz=(pz-eyeC[2])/eyeR; }
-        const rgx=px-cornC[0], rgy=py-cornC[1], rgz=pz-cornC[2];
-        const ix=rgx*rx+rgy*ry+rgz*rz, iy=rgx*ux+rgy*uy+rgz*uz, rI=Math.hypot(ix,iy);
-        const pA=Math.max(0,Math.min(1,(rI-pupilR)/0.22+0.5)), lA=Math.max(0,Math.min(1,(rI-limbusR)/0.35+0.5));
-        const ang=Math.atan2(iy,ix), irisT=0.33+0.055*Math.sin(24*ang+0.8*rI)+0.03*Math.cos(39*ang-1.1*rI);
-        alb=((0.035*(1-pA)+irisT*pA)*(1-lA)+0.72*lA)*(1-0.25*Math.exp(-Math.max(0,yUp-yRel)/1.2));
-      } else {
-        nx=Math.max(-0.3,Math.min(0.3,xRel*0.015)); ny=Math.max(-0.3,Math.min(0.3,yRel*0.02)); nz=0.94;
-        const ld=Math.min(Math.abs(yRel-yUp),Math.abs(yRel-yLo));
-        alb=0.54*(inFis ? 1 : 1 - 0.55*Math.exp(-((ld/0.65)**2)));
-      }
-      const tlx=lAvg[0]-px, tly=lAvg[1]-py, tlz=lAvg[2]-pz, d2=tlx*tlx+tly*tly+tlz*tlz+1;
-      const ndl=Math.max(0,(nx*tlx+ny*tly+nz*tlz)/Math.sqrt(d2));
-      bufIdeal[idx]=Math.min(1, alb*(0.14+lScale*ndl*Math.min(2.1, 484/d2)));
-    }
-  }
-
-  const glints = [];
-  for (const led of leds) {
-    if (!led.enabled) continue;
-    const p3 = solveP1Glint(led.pos, ep.pos, cornC, cRad, gaze, limbusR, eyeC, op);
-    if (!p3) continue;
-    const uv = project3DToEyeCam(p3, key);
-    const [du, dv, riVal] = mapIdealToDistorted(uv[0], uv[1], key);
-    const lost = !(du >= 0 && du < W && dv >= 0 && dv < H) || riVal < 0.08;
-    const shiftNative = Math.hypot((du - uv[0])*(NATIVE_W/W), (dv - uv[1])*(NATIVE_H/H));
-    glints.push({ id: led.id, p3, uv, duv: [du, dv], shiftNative, lost });
-    const rad = 5, sig2 = 2*1.15*1.15;
-    const x0 = Math.max(0,(uv[0]|0)-rad), x1 = Math.min(W-1,(uv[0]|0)+rad);
-    const y0 = Math.max(0,(uv[1]|0)-rad), y1 = Math.min(H-1,(uv[1]|0)+rad);
-    for (let y = y0; y <= y1; y++)
-      for (let x = x0; x <= x1; x++)
-        bufIdeal[y*W+x] = Math.min(2.2, bufIdeal[y*W+x] + 1.65*Math.exp(-((x-uv[0])**2+(y-uv[1])**2)/sig2));
-  }
-
-  const mU = lt.mapU, mV = lt.mapV, rM = lt.riMap;
+function applyOpticsAndBlit(key) {
+  const lt = getLensTables(key), mU = lt.mapU, mV = lt.mapV, rM = lt.riMap;
   for (let i = 0; i < W*H; i++) {
     const ri = state.tier2 ? rM[i] : (rM[i] > 0 ? 1 : 0);
     if (ri <= 0) { bufWarp[i] = 0; continue; }
@@ -653,27 +584,19 @@ function renderAll() {
       bufWarp[i] = (a*(1-fy)+b*fy)*ri;
     } else bufWarp[i] = 0;
   }
-
   let simSrc = bufWarp;
   if (state.tier2) {
     const bS = key === "pancake" ? 1.55 : 0.65;
     for (let v = 0; v < H; v++) {
       const rO = v*W;
-      for (let u = 1; u < W-1; u++) {
-        const s = Math.min(0.32, bS*(0.28+0.18*(v/H))*0.22);
-        bufTemp[rO+u] = bufWarp[rO+u-1]*s + bufWarp[rO+u]*(1-2*s) + bufWarp[rO+u+1]*s;
-      }
+      for (let u = 1; u < W-1; u++) { const s = Math.min(0.32, bS*(0.28+0.18*(v/H))*0.22); bufTemp[rO+u] = bufWarp[rO+u-1]*s + bufWarp[rO+u]*(1-2*s) + bufWarp[rO+u+1]*s; }
     }
     for (let v = 1; v < H-1; v++) {
       const rO = v*W;
-      for (let u = 0; u < W; u++) {
-        const s = Math.min(0.34, bS*(0.32+0.22*(1-v/H))*0.24);
-        bufBlur[rO+u] = bufTemp[rO-W+u]*s + bufTemp[rO+u]*(1-2*s) + bufTemp[rO+W+u]*s;
-      }
+      for (let u = 0; u < W; u++) { const s = Math.min(0.34, bS*(0.32+0.22*(1-v/H))*0.24); bufBlur[rO+u] = bufTemp[rO-W+u]*s + bufTemp[rO+u]*(1-2*s) + bufTemp[rO+W+u]*s; }
     }
     simSrc = bufBlur;
   }
-
   for (let i = 0; i < W*H; i++) {
     const a = Math.min(255, Math.max(0, (bufIdeal[i]*255)|0)), b = Math.min(255, Math.max(0, (simSrc[i]*255)|0)), o = i*4;
     imgIdeal.data[o]=a; imgIdeal.data[o+1]=a; imgIdeal.data[o+2]=a; imgIdeal.data[o+3]=255;
@@ -681,61 +604,284 @@ function renderAll() {
   }
   ctxIdeal.putImageData(imgIdeal, 0, 0);
   ctxSim.putImageData(imgSim, 0, 0);
-
-  if (state.overlay) {
-    const irisDist = Math.sqrt(Math.max(0.1, cRad*cRad - limbusR*limbusR));
-    const pC3 = [cornC[0]+irisDist*gx, cornC[1]+irisDist*gy, cornC[2]+irisDist*gz];
-    ctxIdeal.strokeStyle = "#38bdf8"; ctxIdeal.lineWidth = 1.1; ctxIdeal.beginPath();
-    ctxSim.strokeStyle = "#facc15"; ctxSim.lineWidth = 1.2; ctxSim.beginPath();
-    for (let k = 0; k <= 28; k++) {
-      const th = (k/28)*Math.PI*2;
-      const pt = [pC3[0]+pupilR*(Math.cos(th)*rx+Math.sin(th)*ux), pC3[1]+pupilR*(Math.cos(th)*ry+Math.sin(th)*uy), pC3[2]+pupilR*(Math.cos(th)*rz+Math.sin(th)*uz)];
-      const uv = project3DToEyeCam(pt, key), duv = mapIdealToDistorted(uv[0], uv[1], key);
-      if (k === 0) { ctxIdeal.moveTo(uv[0], uv[1]); ctxSim.moveTo(duv[0], duv[1]); }
-      else { ctxIdeal.lineTo(uv[0], uv[1]); ctxSim.lineTo(duv[0], duv[1]); }
-    }
-    ctxIdeal.stroke(); ctxSim.stroke();
-    for (const g of glints) {
-      ctxIdeal.strokeStyle = "#38bdf8"; ctxIdeal.lineWidth = 1.2;
-      ctxIdeal.beginPath(); ctxIdeal.arc(g.uv[0], g.uv[1], 4, 0, Math.PI*2); ctxIdeal.stroke();
-      ctxSim.strokeStyle = "#f59e0b"; ctxSim.lineWidth = 1.2;
-      ctxSim.beginPath(); ctxSim.moveTo(g.uv[0], g.uv[1]); ctxSim.lineTo(g.duv[0], g.duv[1]); ctxSim.stroke();
-      ctxSim.strokeStyle = g.lost ? "#ef4444" : "#22c55e"; ctxSim.lineWidth = 1.5;
-      ctxSim.beginPath(); ctxSim.moveTo(g.duv[0]-4, g.duv[1]); ctxSim.lineTo(g.duv[0]+4, g.duv[1]);
-      ctxSim.moveTo(g.duv[0], g.duv[1]-4); ctxSim.lineTo(g.duv[0], g.duv[1]+4); ctxSim.stroke();
-    }
-  }
-
-  // Draw synchronized 3D Mechanical CAD View
-  lastEyeState = { eyeC, cornC, gaze, leds, glints };
-  drawCadView(lastEyeState);
-
-  const dt = Math.max(0.5, performance.now() - t0);
-  const visOk = glints.filter(g => !g.lost);
-  const meanS = visOk.length ? visOk.reduce((a, b) => a + b.shiftNative, 0) / visOk.length : 0;
-  const maxS = visOk.length ? Math.max(...visOk.map(g => g.shiftNative)) : 0;
-  document.getElementById("mFps").textContent = `${(1000/dt).toFixed(0)} fps (${dt.toFixed(1)} ms)`;
-  document.getElementById("mGlintShift").textContent = `${meanS.toFixed(1)} / ${maxS.toFixed(1)} px`;
-  document.getElementById("mGlintVis").textContent = `${visOk.length} / ${glints.length}`;
 }
 
-let lastEyeState = null;
+function renderAll() {
+  const t0 = performance.now(), key = state.activeKey, d = LENS_DATA[key], ep = d.ep, lt = getLensTables(key), dirs = lt.dirs;
+  const yaw = state.yaw * Math.PI / 180, pitch = state.pitch * Math.PI / 180;
+  const gx = Math.cos(pitch)*Math.sin(yaw), gy = Math.sin(pitch), gz = Math.cos(pitch)*Math.cos(yaw), gaze = [gx, gy, gz];
+  let rx = gz, ry = 0, rz = -gx; const rn = Math.hypot(rx, ry, rz) || 1; rx /= rn; rz /= rn;
+  const ux = gy*rz - gz*ry, uy = gz*rx - gx*rz, uz = gx*ry - gy*rx;
+  const eyeR = 12.0, cRad = 7.8, cOff = 5.4, limbusR = 5.7, pupilR = state.pupil * 0.5;
+  const eyeC = [state.ex, state.ey, state.ez - (cOff + cRad)];
+  const cornC = [eyeC[0]+cOff*gx, eyeC[1]+cOff*gy, eyeC[2]+cOff*gz];
+  const rox = ep.pos[0], roy = ep.pos[1], roz = ep.pos[2];
 
-// 3D CAD Orbit Drag & Wheel Zoom
-let dragging = false, lastMx = 0, lastMy = 0;
-cvCad.addEventListener("mousedown", e => { dragging = true; lastMx = e.clientX; lastMy = e.clientY; state.cadPreset = "iso"; highlightPreset(""); });
-window.addEventListener("mouseup", () => { dragging = false; });
-window.addEventListener("mousemove", e => {
-  if (!dragging || !lastEyeState) return;
-  state.cadAz -= (e.clientX - lastMx) * 0.008;
-  state.cadEl = Math.max(-1.55, Math.min(1.55, state.cadEl + (e.clientY - lastMy) * 0.008));
+  const leds = [];
+  let lxSum = 0, lySum = 0, lzSum = 0, nOn = 0;
+  for (let i = 0; i < 8; i++) {
+    const a = (state.ledRot + i * 45) * Math.PI / 180;
+    const pos = [state.ledR * Math.cos(a), state.ledR * Math.sin(a), state.ledZ];
+    leds.push({ id: i, pos, enabled: state.ledEnabled[i] });
+    if (state.ledEnabled[i]) { lxSum += pos[0]; lySum += pos[1]; lzSum += pos[2]; nOn++; }
+  }
+
+  let glints = [], chessBasis = null;
+
+  if (state.sceneMode === "chess") {
+    // Physical 3D NxN Chessboard placed right at the Eye position (ex, ey, ez)!
+    const nSq = state.chessN, half = state.chessSize * 0.5, cell = state.chessSize / nSq;
+    const center = [state.ex, state.ey, state.ez];
+    const bn = state.chessTilt ? gaze : [0, 0, 1];
+    const br = state.chessTilt ? [rx, ry, rz] : [1, 0, 0];
+    const bu = state.chessTilt ? [ux, uy, uz] : [0, 1, 0];
+    chessBasis = { center, br, bu, half, n: nSq };
+
+    const num = (center[0]-rox)*bn[0] + (center[1]-roy)*bn[1] + (center[2]-roz)*bn[2];
+    const border = half + cell * 0.4;
+    for (let i = 0; i < W*H; i++) {
+      const o3 = i*3, dx = dirs[o3], dy = dirs[o3+1], dz = dirs[o3+2];
+      const den = dx*bn[0] + dy*bn[1] + dz*bn[2];
+      const t = Math.abs(den) > 1e-6 ? num / den : -1;
+      if (t <= 0) { bufIdeal[i] = 0.14; continue; }
+      const px = rox + t*dx - center[0], py = roy + t*dy - center[1], pz = roz + t*dz - center[2];
+      const bx = px*br[0] + py*br[1] + pz*br[2], by = px*bu[0] + py*bu[1] + pz*bu[2];
+      if (Math.abs(bx) <= half && Math.abs(by) <= half) {
+        const ix = Math.floor((bx + half) / cell), iy = Math.floor((by + half) / cell);
+        let v = ((ix + iy) & 1) === 0 ? 0.92 : 0.08;
+        if ((Math.abs(bx) < cell*0.06 && Math.abs(by) < cell*0.45) || (Math.abs(by) < cell*0.06 && Math.abs(bx) < cell*0.45)) v = 0.55;
+        bufIdeal[i] = v;
+      } else if (Math.abs(bx) <= border && Math.abs(by) <= border) {
+        bufIdeal[i] = 0.85;
+      } else {
+        bufIdeal[i] = 0.14;
+      }
+    }
+
+    applyOpticsAndBlit(key);
+
+    // Track all (N-1)x(N-1) internal chessboard corners (81 corners for 10x10!)
+    const nInt = nSq - 1, idealGrid = [], distGrid = [], validGrid = [];
+    let visC = 0, shiftSum = 0, shiftMax = 0;
+    for (let r = 0; r < nInt; r++) {
+      const rowI = [], rowD = [], rowV = [];
+      const y3 = half - (r + 1) * cell;
+      for (let c = 0; c < nInt; c++) {
+        const x3 = -half + (c + 1) * cell;
+        const p3 = [center[0]+x3*br[0]+y3*bu[0], center[1]+x3*br[1]+y3*bu[1], center[2]+x3*br[2]+y3*bu[2]];
+        const uv = project3DToEyeCam(p3, key);
+        const [du, dv, riVal] = mapIdealToDistorted(uv[0], uv[1], key);
+        const ok = du >= 0 && du < W && dv >= 0 && dv < H && riVal >= 0.08;
+        rowI.push(uv); rowD.push([du, dv]); rowV.push(ok);
+        if (ok) {
+          const sh = Math.hypot((du - uv[0])*(NATIVE_W/W), (dv - uv[1])*(NATIVE_H/H));
+          visC++; shiftSum += sh; if (sh > shiftMax) shiftMax = sh;
+        }
+      }
+      idealGrid.push(rowI); distGrid.push(rowD); validGrid.push(rowV);
+    }
+
+    if (state.overlay) {
+      // Ideal corner dots (cyan)
+      ctxIdeal.fillStyle = "#38bdf8";
+      for (let r = 0; r < nInt; r++) for (let c = 0; c < nInt; c++) {
+        const p = idealGrid[r][c]; ctxIdeal.fillRect(p[0]-1.5, p[1]-1.5, 3, 3);
+      }
+      // Distorted curved grid lines (yellow) + corner dots (green) + optional shift vectors (amber)
+      ctxSim.strokeStyle = "rgba(250,204,21,0.78)"; ctxSim.lineWidth = 0.9;
+      for (let r = 0; r < nInt; r++) {
+        ctxSim.beginPath();
+        for (let c = 0; c < nInt; c++) { const p = distGrid[r][c]; if (c===0) ctxSim.moveTo(p[0],p[1]); else ctxSim.lineTo(p[0],p[1]); }
+        ctxSim.stroke();
+      }
+      for (let c = 0; c < nInt; c++) {
+        ctxSim.beginPath();
+        for (let r = 0; r < nInt; r++) { const p = distGrid[r][c]; if (r===0) ctxSim.moveTo(p[0],p[1]); else ctxSim.lineTo(p[0],p[1]); }
+        ctxSim.stroke();
+      }
+      for (let r = 0; r < nInt; r++) {
+        for (let c = 0; c < nInt; c++) {
+          const pi = idealGrid[r][c], pd = distGrid[r][c], ok = validGrid[r][c];
+          if (state.chessVectors && ok && (r % 2 === 0 && c % 2 === 0)) {
+            ctxSim.strokeStyle = "rgba(245,158,11,0.85)"; ctxSim.lineWidth = 1.0;
+            ctxSim.beginPath(); ctxSim.moveTo(pi[0], pi[1]); ctxSim.lineTo(pd[0], pd[1]); ctxSim.stroke();
+          }
+          ctxSim.fillStyle = ok ? "#22c55e" : "#ef4444";
+          ctxSim.fillRect(pd[0]-1.5, pd[1]-1.5, 3, 3);
+        }
+      }
+    }
+
+    const dt = Math.max(0.5, performance.now() - t0);
+    document.getElementById("mFps").textContent = `${(1000/dt).toFixed(0)} fps (${dt.toFixed(1)} ms)`;
+    document.getElementById("mGlintShift").textContent = `${(visC ? shiftSum/visC : 0).toFixed(1)} / ${shiftMax.toFixed(1)} px`;
+    document.getElementById("mGlintVis").textContent = `${visC} / ${nInt * nInt}`;
+  } else {
+    // 3D Human Eye + 8 IR LEDs + Corneal P1 Glints
+    const ocBx = rox-eyeC[0], ocBy = roy-eyeC[1], ocBz = roz-eyeC[2], cB = ocBx*ocBx+ocBy*ocBy+ocBz*ocBz-eyeR*eyeR;
+    const ocCx = rox-cornC[0], ocCy = roy-cornC[1], ocCz = roz-cornC[2], cC = ocCx*ocCx+ocCy*ocCy+ocCz*ocCz-cRad*cRad;
+    const skinZ = state.ez - 2.2, op = state.lid;
+    const lAvg = nOn > 0 ? [lxSum/nOn, lySum/nOn, lzSum/nOn] : [0, 0, 15], lScale = nOn > 0 ? 0.85 : 0;
+
+    for (let v = 0; v < H; v++) {
+      const rO = v * W;
+      for (let u = 0; u < W; u++) {
+        const idx = rO + u, o3 = idx*3, dx = dirs[o3], dy = dirs[o3+1], dz = dirs[o3+2];
+        const bB = dx*ocBx+dy*ocBy+dz*ocBz, dB = bB*bB - cB;
+        let hitB = dB > 0, tB = hitB ? -bB - Math.sqrt(dB) : 1e6; if (tB <= 0) hitB = false;
+        const bC = dx*ocCx+dy*ocCy+dz*ocCz, dC = bC*bC - cC;
+        let hitC = dC > 0, tC = hitC ? -bC - Math.sqrt(dC) : 1e6, useC = false;
+        if (hitC && tC > 0) {
+          const pcx = rox+tC*dx-cornC[0], pcy = roy+tC*dy-cornC[1], pcz = roz+tC*dz-cornC[2], ax = pcx*gx+pcy*gy+pcz*gz;
+          if (ax > 0) { const lx = pcx-ax*gx, ly = pcy-ax*gy, lz = pcz-ax*gz; if (lx*lx+ly*ly+lz*lz <= limbusR*limbusR && tC <= tB + 0.5) useC = true; }
+        }
+        const hitEye = hitB || useC, tEye = useC ? tC : tB;
+        const tUse = hitEye ? tEye : (dz < -1e-5 ? (skinZ - roz)/dz : 45);
+        const px = rox+tUse*dx, py = roy+tUse*dy, pz = roz+tUse*dz;
+        const xRel = px-eyeC[0], yRel = py-eyeC[1], [yUp, yLo] = lidBounds(xRel, op);
+        const inFis = yRel <= yUp && yRel >= yLo && Math.abs(xRel) <= 14, eyeVis = hitEye && inFis;
+        let alb, nx, ny, nz;
+        if (eyeVis) {
+          if (useC) { nx=(px-cornC[0])/cRad; ny=(py-cornC[1])/cRad; nz=(pz-cornC[2])/cRad; }
+          else { nx=(px-eyeC[0])/eyeR; ny=(py-eyeC[1])/eyeR; nz=(pz-eyeC[2])/eyeR; }
+          const rgx=px-cornC[0], rgy=py-cornC[1], rgz=pz-cornC[2];
+          const ix=rgx*rx+rgy*ry+rgz*rz, iy=rgx*ux+rgy*uy+rgz*uz, rI=Math.hypot(ix,iy);
+          const pA=Math.max(0,Math.min(1,(rI-pupilR)/0.22+0.5)), lA=Math.max(0,Math.min(1,(rI-limbusR)/0.35+0.5));
+          const ang=Math.atan2(iy,ix), irisT=0.33+0.055*Math.sin(24*ang+0.8*rI)+0.03*Math.cos(39*ang-1.1*rI);
+          alb=((0.035*(1-pA)+irisT*pA)*(1-lA)+0.72*lA)*(1-0.25*Math.exp(-Math.max(0,yUp-yRel)/1.2));
+        } else {
+          nx=Math.max(-0.3,Math.min(0.3,xRel*0.015)); ny=Math.max(-0.3,Math.min(0.3,yRel*0.02)); nz=0.94;
+          const ld=Math.min(Math.abs(yRel-yUp),Math.abs(yRel-yLo));
+          alb=0.54*(inFis ? 1 : 1 - 0.55*Math.exp(-((ld/0.65)**2)));
+        }
+        const tlx=lAvg[0]-px, tly=lAvg[1]-py, tlz=lAvg[2]-pz, d2=tlx*tlx+tly*tly+tlz*tlz+1;
+        const ndl=Math.max(0,(nx*tlx+ny*tly+nz*tlz)/Math.sqrt(d2));
+        bufIdeal[idx]=Math.min(1, alb*(0.14+lScale*ndl*Math.min(2.1, 484/d2)));
+      }
+    }
+
+    for (const led of leds) {
+      if (!led.enabled) continue;
+      const p3 = solveP1Glint(led.pos, ep.pos, cornC, cRad, gaze, limbusR, eyeC, op);
+      if (!p3) continue;
+      const uv = project3DToEyeCam(p3, key);
+      const [du, dv, riVal] = mapIdealToDistorted(uv[0], uv[1], key);
+      const lost = !(du >= 0 && du < W && dv >= 0 && dv < H) || riVal < 0.08;
+      const shiftNative = Math.hypot((du - uv[0])*(NATIVE_W/W), (dv - uv[1])*(NATIVE_H/H));
+      glints.push({ id: led.id, p3, uv, duv: [du, dv], shiftNative, lost });
+      const rad = 5, sig2 = 2*1.15*1.15;
+      const x0 = Math.max(0,(uv[0]|0)-rad), x1 = Math.min(W-1,(uv[0]|0)+rad);
+      const y0 = Math.max(0,(uv[1]|0)-rad), y1 = Math.min(H-1,(uv[1]|0)+rad);
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++)
+          bufIdeal[y*W+x] = Math.min(2.2, bufIdeal[y*W+x] + 1.65*Math.exp(-((x-uv[0])**2+(y-uv[1])**2)/sig2));
+    }
+
+    applyOpticsAndBlit(key);
+
+    if (state.overlay) {
+      const irisDist = Math.sqrt(Math.max(0.1, cRad*cRad - limbusR*limbusR));
+      const pC3 = [cornC[0]+irisDist*gx, cornC[1]+irisDist*gy, cornC[2]+irisDist*gz];
+      ctxIdeal.strokeStyle = "#38bdf8"; ctxIdeal.lineWidth = 1.1; ctxIdeal.beginPath();
+      ctxSim.strokeStyle = "#facc15"; ctxSim.lineWidth = 1.2; ctxSim.beginPath();
+      for (let k = 0; k <= 28; k++) {
+        const th = (k/28)*Math.PI*2;
+        const pt = [pC3[0]+pupilR*(Math.cos(th)*rx+Math.sin(th)*ux), pC3[1]+pupilR*(Math.cos(th)*ry+Math.sin(th)*uy), pC3[2]+pupilR*(Math.cos(th)*rz+Math.sin(th)*uz)];
+        const uv = project3DToEyeCam(pt, key), duv = mapIdealToDistorted(uv[0], uv[1], key);
+        if (k === 0) { ctxIdeal.moveTo(uv[0], uv[1]); ctxSim.moveTo(duv[0], duv[1]); }
+        else { ctxIdeal.lineTo(uv[0], uv[1]); ctxSim.lineTo(duv[0], duv[1]); }
+      }
+      ctxIdeal.stroke(); ctxSim.stroke();
+      for (const g of glints) {
+        ctxIdeal.strokeStyle = "#38bdf8"; ctxIdeal.lineWidth = 1.2;
+        ctxIdeal.beginPath(); ctxIdeal.arc(g.uv[0], g.uv[1], 4, 0, Math.PI*2); ctxIdeal.stroke();
+        ctxSim.strokeStyle = "#f59e0b"; ctxSim.lineWidth = 1.2;
+        ctxSim.beginPath(); ctxSim.moveTo(g.uv[0], g.uv[1]); ctxSim.lineTo(g.duv[0], g.duv[1]); ctxSim.stroke();
+        ctxSim.strokeStyle = g.lost ? "#ef4444" : "#22c55e"; ctxSim.lineWidth = 1.5;
+        ctxSim.beginPath(); ctxSim.moveTo(g.duv[0]-4, g.duv[1]); ctxSim.lineTo(g.duv[0]+4, g.duv[1]);
+        ctxSim.moveTo(g.duv[0], g.duv[1]-4); ctxSim.lineTo(g.duv[0], g.duv[1]+4); ctxSim.stroke();
+      }
+    }
+
+    const dt = Math.max(0.5, performance.now() - t0);
+    const visOk = glints.filter(g => !g.lost);
+    const meanS = visOk.length ? visOk.reduce((a, b) => a + b.shiftNative, 0) / visOk.length : 0;
+    const maxS = visOk.length ? Math.max(...visOk.map(g => g.shiftNative)) : 0;
+    document.getElementById("mFps").textContent = `${(1000/dt).toFixed(0)} fps (${dt.toFixed(1)} ms)`;
+    document.getElementById("mGlintShift").textContent = `${meanS.toFixed(1)} / ${maxS.toFixed(1)} px`;
+    document.getElementById("mGlintVis").textContent = `${visOk.length} / ${glints.length}`;
+  }
+
+  lastSceneState = { eyeC, cornC, gaze, leds, glints, chessBasis };
+  drawCadView(lastSceneState);
+}
+
+let lastSceneState = null;
+
+// Sync 3D Viewpoint Sliders <-> State
+function syncCadSliders() {
+  document.getElementById("sCadAz").value = Math.round(state.cadAzDeg);
+  document.getElementById("vCadAz").textContent = `${Math.round(state.cadAzDeg)}°`;
+  document.getElementById("sCadEl").value = Math.round(state.cadElDeg);
+  document.getElementById("vCadEl").textContent = `${Math.round(state.cadElDeg)}°`;
+  document.getElementById("sCadZoom").value = state.cadZoom.toFixed(1);
+  document.getElementById("vCadZoom").textContent = `${state.cadZoom.toFixed(1)}×`;
+  document.getElementById("sCadTx").value = state.cadTarget[0].toFixed(1);
+  document.getElementById("vCadTx").textContent = state.cadTarget[0].toFixed(1);
+  document.getElementById("sCadTy").value = state.cadTarget[1].toFixed(1);
+  document.getElementById("vCadTy").textContent = state.cadTarget[1].toFixed(1);
+  document.getElementById("sCadTz").value = state.cadTarget[2].toFixed(1);
+  document.getElementById("vCadTz").textContent = state.cadTarget[2].toFixed(1);
+}
+
+function bindCadSlider(id, handler) {
+  document.getElementById(id).addEventListener("input", e => {
+    state.cadPreset = "iso"; highlightPreset("iso");
+    handler(parseFloat(e.target.value));
+    syncCadSliders();
+    if (lastSceneState) drawCadView(lastSceneState);
+  });
+}
+bindCadSlider("sCadAz", v => { state.cadAzDeg = v; });
+bindCadSlider("sCadEl", v => { state.cadElDeg = v; });
+bindCadSlider("sCadZoom", v => { state.cadZoom = v; });
+bindCadSlider("sCadTx", v => { state.cadTarget[0] = v; });
+bindCadSlider("sCadTy", v => { state.cadTarget[1] = v; });
+bindCadSlider("sCadTz", v => { state.cadTarget[2] = v; });
+
+// Mouse Orbit (Drag) & Pan (Shift+Drag or Right-Drag) & Wheel Zoom
+let dragMode = null, lastMx = 0, lastMy = 0;
+cvCad.addEventListener("contextmenu", e => e.preventDefault());
+cvCad.addEventListener("mousedown", e => {
+  dragMode = (e.shiftKey || e.button === 2) ? "pan" : "orbit";
   lastMx = e.clientX; lastMy = e.clientY;
-  drawCadView(lastEyeState);
+  if (dragMode === "orbit") { state.cadPreset = "iso"; highlightPreset("iso"); }
+});
+window.addEventListener("mouseup", () => { dragMode = null; });
+window.addEventListener("mousemove", e => {
+  if (!dragMode || !lastSceneState) return;
+  const dx = e.clientX - lastMx, dy = e.clientY - lastMy;
+  lastMx = e.clientX; lastMy = e.clientY;
+  if (dragMode === "orbit") {
+    let az = state.cadAzDeg - dx * 0.45;
+    if (az > 180) az -= 360; if (az < -180) az += 360;
+    state.cadAzDeg = az;
+    state.cadElDeg = Math.max(-89, Math.min(89, state.cadElDeg + dy * 0.45));
+  } else {
+    const scale = 1.0 / Math.max(3.5, state.cadZoom);
+    const az = state.cadAzDeg * Math.PI / 180;
+    state.cadTarget[2] = Math.max(-15, Math.min(45, state.cadTarget[2] - dx * scale * Math.cos(az)));
+    state.cadTarget[0] = Math.max(-20, Math.min(20, state.cadTarget[0] + dx * scale * Math.sin(az)));
+    state.cadTarget[1] = Math.max(-20, Math.min(20, state.cadTarget[1] + dy * scale));
+  }
+  syncCadSliders();
+  drawCadView(lastSceneState);
 });
 cvCad.addEventListener("wheel", e => {
   e.preventDefault();
-  state.cadZoom = Math.max(3.5, Math.min(36, state.cadZoom * (e.deltaY < 0 ? 1.12 : 0.89)));
-  if (lastEyeState) drawCadView(lastEyeState);
+  state.cadZoom = Math.max(3.5, Math.min(32, state.cadZoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+  syncCadSliders();
+  if (lastSceneState) drawCadView(lastSceneState);
 }, { passive: false });
 
 function highlightPreset(view) {
@@ -750,32 +896,36 @@ document.querySelectorAll(".cad-preset").forEach(b => {
   b.addEventListener("click", () => {
     const v = b.dataset.view;
     state.cadPreset = v;
-    if (v === "iso") { state.cadAz = -0.58; state.cadEl = 0.28; state.cadZoom = 7.4; state.cadTarget = [1.5, -2.5, 16.0]; }
-    else if (v === "yz") { state.cadAz = 0.0; state.cadEl = 0.0; state.cadZoom = 7.2; state.cadTarget = [0, 0, 14.0]; }
-    else if (v === "xz") { state.cadAz = 0.0; state.cadEl = -Math.PI/2 + 1e-4; state.cadZoom = 7.2; state.cadTarget = [0, 0, 14.0]; }
-    else if (v === "xy") { state.cadAz = -Math.PI/2; state.cadEl = 0.0; state.cadZoom = 6.6; state.cadTarget = [0, 0, 16.0]; }
-    else if (v === "zoom_ir") { state.cadAz = -0.32; state.cadEl = 0.16; state.cadZoom = 22.0; state.cadTarget = [4.2, -11.6, 38.5]; }
-    highlightPreset(v);
-    if (lastEyeState) drawCadView(lastEyeState);
+    if (v === "iso") { state.cadAzDeg = -33; state.cadElDeg = 16; state.cadZoom = 7.4; state.cadTarget = [1.5, -2.5, 16.0]; }
+    else if (v === "yz") { state.cadAzDeg = 0; state.cadElDeg = 0; state.cadZoom = 7.2; state.cadTarget = [0, 0, 14.0]; }
+    else if (v === "xz") { state.cadAzDeg = 0; state.cadElDeg = -89; state.cadZoom = 7.2; state.cadTarget = [0, 0, 14.0]; }
+    else if (v === "xy") { state.cadAzDeg = -90; state.cadElDeg = 0; state.cadZoom = 6.6; state.cadTarget = [0, 0, 16.0]; }
+    else if (v === "zoom_ir") { state.cadAzDeg = -18; state.cadElDeg = 10; state.cadZoom = 22.0; state.cadTarget = [4.2, -11.6, 38.5]; }
+    highlightPreset(v); syncCadSliders();
+    if (lastSceneState) drawCadView(lastSceneState);
   });
 });
-document.getElementById("cadZoomIn").addEventListener("click", () => { state.cadZoom = Math.min(36, state.cadZoom * 1.2); if (lastEyeState) drawCadView(lastEyeState); });
-document.getElementById("cadZoomOut").addEventListener("click", () => { state.cadZoom = Math.max(3.5, state.cadZoom / 1.2); if (lastEyeState) drawCadView(lastEyeState); });
-document.getElementById("chkRays").addEventListener("change", e => { state.showRays = e.target.checked; if (lastEyeState) drawCadView(lastEyeState); });
-document.getElementById("chkGlintRays").addEventListener("change", e => { state.showGlintRays = e.target.checked; if (lastEyeState) drawCadView(lastEyeState); });
-document.getElementById("chkGrid").addEventListener("change", e => { state.showGrid = e.target.checked; if (lastEyeState) drawCadView(lastEyeState); });
+document.getElementById("cadZoomIn").addEventListener("click", () => { state.cadZoom = Math.min(32, state.cadZoom * 1.2); syncCadSliders(); if (lastSceneState) drawCadView(lastSceneState); });
+document.getElementById("cadZoomOut").addEventListener("click", () => { state.cadZoom = Math.max(3.5, state.cadZoom / 1.2); syncCadSliders(); if (lastSceneState) drawCadView(lastSceneState); });
+document.getElementById("chkRays").addEventListener("change", e => { state.showRays = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
+document.getElementById("chkGlintRays").addEventListener("change", e => { state.showGlintRays = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
+document.getElementById("chkGrid").addEventListener("change", e => { state.showGrid = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
 document.getElementById("btnToggleTable").addEventListener("click", () => { document.getElementById("xyzTableWrap").classList.toggle("hidden"); });
 
-// Eye & LED Controls
-function bindSlider(id, valId, prop, fmt) {
+// Target & LED Controls
+function bindSlider(id, valId, prop, fmt, after) {
   const el = document.getElementById(id), vEl = document.getElementById(valId);
-  el.addEventListener("input", () => { state[prop] = parseFloat(el.value); vEl.textContent = fmt(state[prop]); renderAll(); });
+  el.addEventListener("input", () => { state[prop] = parseFloat(el.value); vEl.textContent = fmt(state[prop]); if (after) after(); renderAll(); });
 }
 bindSlider("sYaw","vYaw","yaw",v=>`${v}°`); bindSlider("sPitch","vPitch","pitch",v=>`${v}°`);
 bindSlider("sEx","vEx","ex",v=>`${v.toFixed(1)} mm`); bindSlider("sEy","vEy","ey",v=>`${v.toFixed(1)} mm`);
 bindSlider("sEz","vEz","ez",v=>`${v.toFixed(1)} mm`); bindSlider("sPupil","vPupil","pupil",v=>`${v.toFixed(1)} mm`);
 bindSlider("sLid","vLid","lid",v=>v.toFixed(2)); bindSlider("sLedR","vLedR","ledR",v=>`${v.toFixed(1)} mm`);
 bindSlider("sLedZ","vLedZ","ledZ",v=>`${v.toFixed(1)} mm`); bindSlider("sLedRot","vLedRot","ledRot",v=>`${v.toFixed(1)}°`);
+bindSlider("sChessSize","vChessSize","chessSize",v=>`${v.toFixed(1)} mm`, updateMetadataUI);
+bindSlider("sChessN","vChessN","chessN",v=>`${v}×${v}`, updateMetadataUI);
+document.getElementById("chkChessVectors").addEventListener("change", e => { state.chessVectors = e.target.checked; renderAll(); });
+document.getElementById("chkChessTilt").addEventListener("change", e => { state.chessTilt = e.target.checked; renderAll(); });
 
 const ledGrid = document.getElementById("ledGrid");
 for (let i = 0; i < 8; i++) {
@@ -793,24 +943,29 @@ for (let i = 0; i < 8; i++) {
 }
 
 function updateBtns() {
-  const on = "px-3 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]";
-  const off = "px-3 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]";
+  const on = "px-2.5 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)]";
+  const off = "px-2.5 py-1.5 rounded-md font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)]";
   document.getElementById("btnPancake").className = state.activeKey === "pancake" ? on : off;
   document.getElementById("btnBaseline").className = state.activeKey === "baseline" ? on : off;
+  document.getElementById("btnSceneEye").className = state.sceneMode === "eye" ? on : off;
+  document.getElementById("btnSceneChess").className = state.sceneMode === "chess" ? on : off;
   document.getElementById("btnTier").textContent = state.tier2 ? "Mode: Tier 2 (PSF + RI)" : "Mode: Tier 1 (Fast Distortion)";
 }
 document.getElementById("btnPancake").addEventListener("click", () => { state.activeKey = "pancake"; updateBtns(); updateMetadataUI(); renderAll(); });
 document.getElementById("btnBaseline").addEventListener("click", () => { state.activeKey = "baseline"; updateBtns(); updateMetadataUI(); renderAll(); });
+document.getElementById("btnSceneEye").addEventListener("click", () => { state.sceneMode = "eye"; updateBtns(); updateMetadataUI(); renderAll(); });
+document.getElementById("btnSceneChess").addEventListener("click", () => { state.sceneMode = "chess"; updateBtns(); updateMetadataUI(); renderAll(); });
 document.getElementById("btnTier").addEventListener("click", () => { state.tier2 = !state.tier2; updateBtns(); renderAll(); });
 document.getElementById("chkOverlay").addEventListener("change", e => { state.overlay = e.target.checked; renderAll(); });
 document.getElementById("btnReset").addEventListener("click", () => {
-  Object.assign(state, { yaw: 8, pitch: -5, ex: 0, ey: 0, ez: 0, pupil: 3.8, lid: 0.85, ledR: 17.5, ledZ: 14.5, ledRot: 22.5 });
-  [["sYaw","vYaw","8","8°"],["sPitch","vPitch","-5","-5°"],["sEx","vEx","0","0.0 mm"],["sEy","vEy","0","0.0 mm"],["sEz","vEz","0","0.0 mm"],["sPupil","vPupil","3.8","3.8 mm"],["sLid","vLid","0.85","0.85"],["sLedR","vLedR","17.5","17.5 mm"],["sLedZ","vLedZ","14.5","14.5 mm"],["sLedRot","vLedRot","22.5","22.5°"]].forEach(([i,v,val,txt]) => { document.getElementById(i).value = val; document.getElementById(v).textContent = txt; });
-  renderAll();
+  Object.assign(state, { yaw: 8, pitch: -5, ex: 0, ey: 0, ez: 0, pupil: 3.8, lid: 0.85, ledR: 17.5, ledZ: 14.5, ledRot: 22.5, chessSize: 20, chessN: 10 });
+  [["sYaw","vYaw","8","8°"],["sPitch","vPitch","-5","-5°"],["sEx","vEx","0","0.0 mm"],["sEy","vEy","0","0.0 mm"],["sEz","vEz","0","0.0 mm"],["sPupil","vPupil","3.8","3.8 mm"],["sLid","vLid","0.85","0.85"],["sLedR","vLedR","17.5","17.5 mm"],["sLedZ","vLedZ","14.5","14.5 mm"],["sLedRot","vLedRot","22.5","22.5°"],["sChessSize","vChessSize","20","20.0 mm"],["sChessN","vChessN","10","10×10"]].forEach(([i,v,val,txt]) => { document.getElementById(i).value = val; document.getElementById(v).textContent = txt; });
+  updateMetadataUI(); renderAll();
 });
 
-window.addEventListener("themechange", () => { if (lastEyeState) drawCadView(lastEyeState); });
+window.addEventListener("themechange", () => { if (lastSceneState) drawCadView(lastSceneState); });
 updateBtns();
+syncCadSliders();
 updateMetadataUI();
 renderAll();
 </script>

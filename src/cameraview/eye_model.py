@@ -496,3 +496,91 @@ class RealTimeEyeRenderer:
             pupil_contour_ideal_uv=pupil_contour_uv,
             cornea_apex_3d_mm=(float(cornea_apex[0]), float(cornea_apex[1]), float(cornea_apex[2])),
         )
+
+    def render_chessboard_target(
+        self,
+        squares: int = 10,
+        board_size_mm: float = 20.0,
+        offset_xyz_mm: tuple[float, float, float] = (0.0, 0.0, 0.0),
+        tilt_yaw_deg: float = 0.0,
+        tilt_pitch_deg: float = 0.0,
+    ) -> "ChessboardScene":
+        """Render a physical 3D NxN chessboard target placed at the Eye position (default 10x10).
+
+        Intersects the oblique Entrance Pupil camera rays with the 3D chessboard plane so that
+        perspective foreshortening, Pancake nonlinear distortion, asymmetric PSF blur, and
+        (N-1)x(N-1) internal corner shifts can be visually and quantitatively inspected.
+        """
+        ox, oy, oz = offset_xyz_mm
+        center = np.array([ox, oy, oz], dtype=np.float64)
+        normal = _gaze_direction(tilt_yaw_deg, tilt_pitch_deg)
+        ref_up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+        b_right = np.cross(ref_up, normal)
+        if np.linalg.norm(b_right) < 1e-6:
+            b_right = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        b_right /= np.linalg.norm(b_right)
+        b_up = np.cross(normal, b_right)
+
+        d = self.ray_dirs.astype(np.float64)
+        ro = self.ep_pos
+        denom = np.tensordot(d, normal, axes=([2], [0]))
+        denom_safe = np.where(np.abs(denom) > 1e-6, denom, -1e-6)
+        t = float(np.dot(center - ro, normal)) / denom_safe
+        hit = t > 0.0
+        p = ro[None, None, :] + np.where(hit, t, 50.0)[:, :, None] * d
+        rel = p - center[None, None, :]
+        bx = np.tensordot(rel, b_right, axes=([2], [0]))
+        by = np.tensordot(rel, b_up, axes=([2], [0]))
+
+        half = board_size_mm * 0.5
+        cell = board_size_mm / float(squares)
+        in_board = hit & (np.abs(bx) <= half) & (np.abs(by) <= half)
+        in_border = hit & (np.abs(bx) <= half + cell * 0.45) & (np.abs(by) <= half + cell * 0.45)
+
+        ix = np.floor((bx + half) / cell).astype(np.int32)
+        iy = np.floor((by + half) / cell).astype(np.int32)
+        is_white = ((ix + iy) % 2) == 0
+
+        # Anti-aliased high-contrast checkerboard with clean white margin frame & subtle dark background
+        ir_img = np.full((self.h, self.w), 0.14, dtype=np.float32)
+        ir_img = np.where(in_border, np.float32(0.86), ir_img)
+        ir_img = np.where(in_board, np.where(is_white, np.float32(0.92), np.float32(0.08)), ir_img)
+        # Subtle center crosshair fiducial at (0, 0) on the chessboard
+        near_cross = in_board & (
+            ((np.abs(bx) < cell * 0.06) & (np.abs(by) < cell * 0.45))
+            | ((np.abs(by) < cell * 0.06) & (np.abs(bx) < cell * 0.45))
+        )
+        ir_img = np.where(near_cross, np.float32(0.55), ir_img)
+
+        # Compute exact 3D and ideal 2D pixel coordinates of all (squares-1)x(squares-1) internal corners
+        n_int = squares - 1
+        coords_1d = np.linspace(-half + cell, half - cell, n_int)
+        gx, gy = np.meshgrid(coords_1d, coords_1d[::-1])  # top (+Y) to bottom (-Y)
+        corners_3d = (
+            center[None, None, :]
+            + gx[:, :, None] * b_right[None, None, :]
+            + gy[:, :, None] * b_up[None, None, :]
+        )
+        corners_uv = self.project_3d_to_ideal_uv(corners_3d.reshape(-1, 3)).reshape(n_int, n_int, 2)
+
+        return ChessboardScene(
+            ir_image=ir_img,
+            depth_map_mm=np.where(hit, t, 50.0).astype(np.float32),
+            corners_ideal_uv=corners_uv.astype(np.float32),
+            corners_3d_mm=corners_3d.astype(np.float32),
+            squares=squares,
+            board_size_mm=board_size_mm,
+        )
+
+
+@dataclass
+class ChessboardScene:
+    """Output bundle for a physical 3D NxN chessboard calibration target placed at the Eye plane."""
+
+    ir_image: np.ndarray  # (H, W) float32 ideal pre-optics view
+    depth_map_mm: np.ndarray  # (H, W) float32
+    corners_ideal_uv: np.ndarray  # (N-1, N-1, 2) float32
+    corners_3d_mm: np.ndarray  # (N-1, N-1, 3) float32
+    squares: int = 10
+    board_size_mm: float = 20.0
+

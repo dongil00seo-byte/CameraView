@@ -131,6 +131,51 @@ def _save_simulation_figure(
     plt.close(fig)
 
 
+def _save_chessboard_figure(out_path: Path, archive, res) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5.6), dpi=140)
+    fig.patch.set_facecolor("#0f1419")
+    for ax in axes:
+        ax.set_facecolor("#161d24")
+        ax.tick_params(colors="#cbd5e1", labelsize=8)
+        for sp in ax.spines.values():
+            sp.set_color("#334155")
+
+    ax0, ax1 = axes
+    ax0.imshow(res.ideal_ir, cmap="gray", vmin=0, vmax=1)
+    ax0.set_title(
+        f"1. Ideal Oblique {res.squares}x{res.squares} Chessboard ({res.board_size_mm:.0f} mm at Eye, Pre-Optics)",
+        color="#e2e8f0",
+        fontsize=10,
+    )
+    ci = res.corners_ideal_uv
+    ax0.plot(ci[:, :, 0].ravel(), ci[:, :, 1].ravel(), "o", ms=2.5, color="#38bdf8", alpha=0.85)
+
+    ax1.imshow(res.simulated_ir, cmap="gray", vmin=0, vmax=1)
+    ax1.set_title(
+        f"2. Simulated IR ET View ({archive.metadata.lens_title[:38]}...)\n"
+        f"Corners: {res.visible_corners}/{res.total_corners} | Shift: mean {res.mean_corner_shift_px:.1f} px, max {res.max_corner_shift_px:.1f} px",
+        color="#e2e8f0",
+        fontsize=9.5,
+    )
+    cd = res.corners_distorted_uv
+    vm = res.corner_valid_mask
+    for r in range(cd.shape[0]):
+        ax1.plot(cd[r, :, 0], cd[r, :, 1], "-", color="#facc15", lw=0.8, alpha=0.75)
+    for c in range(cd.shape[1]):
+        ax1.plot(cd[:, c, 0], cd[:, c, 1], "-", color="#facc15", lw=0.8, alpha=0.75)
+    ax1.plot(cd[vm, 0], cd[vm, 1], "+", ms=4.5, color="#22c55e", mew=1.1)
+
+    plt.tight_layout()
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, facecolor=fig.get_facecolor())
+    plt.close(fig)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cameraview", description="CameraView Phase 1 IR ET Simulator")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -142,8 +187,9 @@ def main(argv: list[str] | None = None) -> int:
     p_char.add_argument("--grid", type=int, default=11, help="2D asymmetric field grid size (NxN)")
     p_char.add_argument("--out", type=Path, required=True)
 
-    p_sim = sub.add_parser("simulate", help="Simulate 3D Eye + IR LED Glints through a .seq lens")
+    p_sim = sub.add_parser("simulate", help="Simulate 3D Eye or 10x10 Chessboard through a .seq lens")
     p_sim.add_argument("lens", type=Path)
+    p_sim.add_argument("--scene", choices=["eye", "chess"], default="eye")
     p_sim.add_argument("--wavelength", type=float, default=850.0)
     p_sim.add_argument("--gaze-yaw", type=float, default=8.0)
     p_sim.add_argument("--gaze-pitch", type=float, default=-5.0)
@@ -151,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
     p_sim.add_argument("--eyebox-y", type=float, default=0.0)
     p_sim.add_argument("--eyebox-z", type=float, default=0.0)
     p_sim.add_argument("--pupil-mm", type=float, default=3.8)
+    p_sim.add_argument("--chess-squares", type=int, default=10)
+    p_sim.add_argument("--chess-size-mm", type=float, default=20.0)
     p_sim.add_argument("--cache-dir", type=Path, default=Path(".cache/cameraview"))
     p_sim.add_argument("--out", type=Path, default=Path("outputs/simulation.png"))
 
@@ -168,6 +216,10 @@ def main(argv: list[str] | None = None) -> int:
     p_cad.add_argument("--wavelength", type=float, default=850.0)
     p_cad.add_argument("--gaze-yaw", type=float, default=8.0)
     p_cad.add_argument("--gaze-pitch", type=float, default=-5.0)
+    p_cad.add_argument("--elev", type=float, default=18.0, help="3D Iso elevation angle (deg)")
+    p_cad.add_argument("--azim", type=float, default=-58.0, help="3D Iso azimuth angle (deg)")
+    p_cad.add_argument("--target-xyz", type=float, nargs=3, default=None, metavar=("X", "Y", "Z"))
+    p_cad.add_argument("--span-mm", type=float, default=35.0, help="Half-span around target-xyz (mm)")
     p_cad.add_argument("--out", type=Path, default=Path("outputs/moohan_cad.png"))
 
     args = parser.parse_args(argv)
@@ -197,6 +249,33 @@ def main(argv: list[str] | None = None) -> int:
             cache_dir=args.cache_dir,
         )
         pipe = RealTimeOpticalPipeline(arch)
+        if args.scene == "chess":
+            res_c = pipe.simulate_chessboard_frame(
+                squares=args.chess_squares,
+                board_size_mm=args.chess_size_mm,
+                offset_xyz_mm=(args.eyebox_x, args.eyebox_y, args.eyebox_z),
+                tilt_yaw_deg=0.0,
+                tilt_pitch_deg=0.0,
+                options=PipelineOptions(enable_psf=True),
+            )
+            _save_chessboard_figure(args.out, arch, res_c)
+            print(f"Saved {args.chess_squares}x{args.chess_squares} chessboard diagnostic image: {args.out}")
+            print(
+                json.dumps(
+                    {
+                        "squares": res_c.squares,
+                        "board_size_mm": res_c.board_size_mm,
+                        "visible_corners": res_c.visible_corners,
+                        "total_corners": res_c.total_corners,
+                        "mean_corner_shift_px": res_c.mean_corner_shift_px,
+                        "max_corner_shift_px": res_c.max_corner_shift_px,
+                        "frame_time_ms": res_c.frame_time_ms,
+                    },
+                    indent=2,
+                )
+            )
+            return 0
+
         eye = EyeParams(
             gaze_yaw_deg=args.gaze_yaw,
             gaze_pitch_deg=args.gaze_pitch,
@@ -245,7 +324,15 @@ def main(argv: list[str] | None = None) -> int:
         layout = extract_3d_mechanical_layout(
             system, wavelength_nm=args.wavelength, eye=eye, leds=default_ir_led_ring(8)
         )
-        out = save_cad_multiview_figure(layout, args.out)
+        target = tuple(args.target_xyz) if args.target_xyz is not None else None
+        out = save_cad_multiview_figure(
+            layout,
+            args.out,
+            elev=args.elev,
+            azim=args.azim,
+            target_xyz=target,
+            span_mm=args.span_mm,
+        )
         print(f"Saved 4-view 3D XYZ mechanical CAD drawing: {out}")
         print("\nGlobal Eye-Frame Surface Coordinates (mm):")
         print(f"{'Idx':>3}  {'Label':<24} {'X':>7} {'Y':>7} {'Z':>7}  {'CIR':>5}  {'Glass':<10} {'Coating'}")

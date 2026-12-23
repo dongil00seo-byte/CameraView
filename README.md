@@ -40,14 +40,15 @@ pip install -e ".[dev]"
 # 1. Run unit, CAD, and FR-4 verification tests
 pytest
 
-# 2. Export 4-view 3D XYZ mechanical & optical CAD drawing + surface coordinate table
-cameraview cad samples/moohan_pancake_ir_et.seq --out outputs/moohan_cad.png
+# 2. Export 4-view 3D XYZ mechanical & optical CAD drawing (with arbitrary 3D Iso viewpoint)
+cameraview cad samples/moohan_pancake_ir_et.seq --elev 24 --azim -45 --target-xyz 2 -4 20 --out outputs/moohan_cad.png
 
 # 3. Run FR-4 quantitative verification on the Moohan Pancake .seq sample
 cameraview verify samples/moohan_pancake_ir_et.seq
 
-# 4. Generate a 4-panel diagnostic image (Ideal Eye vs Pancake ET View, Distortion Field, 5x5 PSF Mosaic)
-cameraview simulate samples/moohan_pancake_ir_et.seq --gaze-yaw 8 --gaze-pitch -5 --out outputs/moohan_sim.png
+# 4. Generate a 4-panel diagnostic image (3D Eye + Glints OR 10x10 Chessboard at Eye position)
+cameraview simulate samples/moohan_pancake_ir_et.seq --scene eye --gaze-yaw 8 --gaze-pitch -5 --out outputs/moohan_sim.png
+cameraview simulate samples/moohan_pancake_ir_et.seq --scene chess --chess-squares 10 --chess-size-mm 20 --out outputs/moohan_chess.png
 
 # 5. Export Windows Code V 26 FMA/PSF/TRA and IMS Ground Truth macros
 cameraview export-macro samples/moohan_pancake_ir_et.seq --out-dir outputs/codev_macros
