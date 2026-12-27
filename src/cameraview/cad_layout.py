@@ -28,6 +28,7 @@ from .raytrace_engine import (
 )
 from .schema import SensorConfig
 from .seq_parser import LensSystem, Surface
+from .step_loader import StepModel3D
 
 
 @dataclass
@@ -124,6 +125,7 @@ class MechanicalLayout3D:
     optical_films: list[OpticalFilm3D] = field(default_factory=list)
     display_corners_xyz: np.ndarray | None = None  # (4, 3) OLEDoS panel when folded pancake present
     has_folded_pancake: bool = False
+    step_models: list[StepModel3D] = field(default_factory=list)
 
 
 def compute_surface_frames(system: LensSystem) -> list[SurfaceFrame3D]:
@@ -309,6 +311,7 @@ def extract_3d_mechanical_layout(
     sensor: SensorConfig | None = None,
     eye: EyeParams | None = None,
     leds: list[IrLed] | None = None,
+    step_models: list[StepModel3D] | None = None,
 ) -> MechanicalLayout3D:
     """Build complete 3D mechanical/optical CAD layout in global Eye XYZ coordinates."""
     if sensor is None:
@@ -579,6 +582,7 @@ def extract_3d_mechanical_layout(
         optical_films=optical_films,
         display_corners_xyz=display_corners_xyz,
         has_folded_pancake=has_folded_pancake,
+        step_models=list(step_models) if step_models else [],
     )
 
 
@@ -762,10 +766,15 @@ def save_cad_multiview_figure(
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
 
+    step_note = (
+        f" | STEP: {', '.join(sm.name for sm in layout.step_models)}"
+        if layout.step_models
+        else ""
+    )
     fig = plt.figure(figsize=(15, 11), dpi=145)
     fig.patch.set_facecolor("#0b1117")
     fig.suptitle(
-        f"3D Mechanical & Optical CAD Layout — {layout.lens_title}\n"
+        f"3D Mechanical & Optical CAD Layout — {layout.lens_title}{step_note}\n"
         f"Oblique IR Camera: {layout.oblique_angle_deg:.1f}° | Break Vertex XYZ=({layout.ir_cam_vertex_xyz[0]:.1f}, "
         f"{layout.ir_cam_vertex_xyz[1]:.1f}, {layout.ir_cam_vertex_xyz[2]:.1f}) mm | Sensor XYZ=({layout.sensor_center_xyz[0]:.1f}, "
         f"{layout.sensor_center_xyz[1]:.1f}, {layout.sensor_center_xyz[2]:.1f}) mm",
@@ -783,6 +792,23 @@ def save_cad_multiview_figure(
         fontsize=10,
         pad=8,
     )
+
+    # Imported CAD STEP mechanical housing/brackets (shaded translucent mesh + crisp B-Rep edges)
+    for sm in layout.step_models:
+        if sm.triangles_xyz.size > 0:
+            step_tris = [
+                [(p[2], p[0], p[1]) for p in tri]
+                for tri in sm.triangles_xyz
+            ]
+            step_poly = Poly3DCollection(
+                step_tris,
+                facecolors=sm.color_hint,
+                edgecolors="none",
+                alpha=min(0.28, sm.opacity),
+            )
+            ax3d.add_collection3d(step_poly)
+        for edge in sm.edges_xyz:
+            ax3d.plot(edge[:, 2], edge[:, 0], edge[:, 1], color=sm.color_hint, lw=0.75, alpha=0.82)
 
     # Eyeball & Cornea wireframe spheres
     u_s, v_s = np.mgrid[0 : 2 * np.pi : 24j, 0 : np.pi : 14j]
@@ -876,18 +902,29 @@ def save_cad_multiview_figure(
         ax3d.set_zlim(ty - span_mm, ty + span_mm)
     else:
         ax3d.set_xlim(-22, 48)
-        ax3d.set_ylim(-28, 28)
-        ax3d.set_zlim(-28, 28)
+        ax3d.set_ylim(-32, 32)
+        ax3d.set_zlim(-32, 32)
     ax3d.view_init(elev=elev, azim=azim)
     ax3d.tick_params(colors="#94a3b8", labelsize=7)
 
     # Helper for 2D orthographic engineering projections
     def _draw_ortho(ax, title: str, xi: int, yi: int, xlabel: str, ylabel: str, xlim, ylim, annotate_films: bool = False):
+        from matplotlib.collections import LineCollection
+
         ax.set_facecolor("#0f172a")
         ax.set_title(title, color="#e2e8f0", fontsize=10)
         ax.grid(True, color="#1e293b", lw=0.6, ls="--")
         ax.axhline(0, color="#334155", lw=0.7)
         ax.axvline(0, color="#334155", lw=0.7)
+
+        # Imported CAD STEP mechanical housing edges in 2D orthographic view
+        for sm_i, sm in enumerate(layout.step_models):
+            segs = [np.column_stack([e[:, xi], e[:, yi]]) for e in sm.edges_xyz if len(e) >= 2]
+            if segs:
+                lc = LineCollection(segs, colors=sm.color_hint, linewidths=0.85, alpha=0.78, zorder=2)
+                ax.add_collection(lc)
+                if sm_i == 0:
+                    ax.plot([], [], color=sm.color_hint, lw=1.2, label="STEP CAD")
 
         # Eye & cornea circles
         th = np.linspace(0, 2 * np.pi, 72)
@@ -928,7 +965,7 @@ def save_cad_multiview_figure(
             n_uf = len(unique_films)
             label_zs = np.linspace(3.0, 38.0, n_uf) if n_uf > 1 else [unique_films[0].z_mm]
             for f_i, (film, z_lbl) in enumerate(zip(unique_films, label_zs)):
-                y_lbl = 28.6 if (f_i % 2 == 0) else 25.0
+                y_lbl = 30.8 if (f_i % 2 == 0) else 26.8
                 top_pt = film.yz_curve_xyz[np.argmax(film.yz_curve_xyz[:, 1])]
                 ax.annotate(
                     film.short_tag,
@@ -997,18 +1034,18 @@ def save_cad_multiview_figure(
         "Z (mm)",
         "Y (mm)",
         (-26, 48),
-        (-30, 32),
+        (-33, 34),
         annotate_films=True,
     )
-    ax_yz.legend(loc="lower left", fontsize=7.0, facecolor="#1e293b", edgecolor="#334155", labelcolor="#e2e8f0", ncol=2)
+    ax_yz.legend(loc="lower left", fontsize=6.8, facecolor="#1e293b", edgecolor="#334155", labelcolor="#e2e8f0", ncol=2)
 
     # 3) Top Plan (Z-X) — shows horizontal nasal/temporal X=+4.2mm & 6.5 deg tilt!
     ax_xz = fig.add_subplot(2, 2, 3)
-    _draw_ortho(ax_xz, "3. Top Plan View (X-Z Plane, mm) — Horizontal Offset & Folded Cavity", 2, 0, "Z (mm)", "X (mm)", (-26, 48), (-29, 29))
+    _draw_ortho(ax_xz, "3. Top Plan View (X-Z Plane, mm) — Horizontal Offset & Folded Cavity", 2, 0, "Z (mm)", "X (mm)", (-26, 48), (-33, 33))
 
     # 4) Front Aperture View (X-Y) — shows where IR rays pass through Pancake clear aperture!
     ax_xy = fig.add_subplot(2, 2, 4)
-    _draw_ortho(ax_xy, "4. Front Aperture View (X-Y Plane, mm) — Shared Pancake Clear Aperture", 0, 1, "X (mm)", "Y (mm)", (-29, 29), (-29, 29))
+    _draw_ortho(ax_xy, "4. Front Aperture View (X-Y Plane, mm) — Shared Pancake Clear Aperture", 0, 1, "X (mm)", "Y (mm)", (-33, 33), (-33, 33))
 
     plt.tight_layout(rect=[0, 0, 1, 0.93])
     fig.savefig(out, facecolor=fig.get_facecolor())

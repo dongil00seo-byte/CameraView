@@ -124,14 +124,79 @@
               <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#6366f1"></span>OLEDoS</span>
               <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#f59e0b"></span>IR Cam</span>
               <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#10b981"></span>CMOS</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:#94a3b8"></span>STEP CAD</span>
             </div>
             <div class="flex flex-wrap items-center gap-2.5">
+              <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkStep" type="checkbox" checked class="accent-[var(--primary)]" />STEP</label>
               <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkVisRays" type="checkbox" checked class="accent-[var(--primary)]" />VIS 3-Pass</label>
               <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkFilms" type="checkbox" checked class="accent-[var(--primary)]" />Pol Films</label>
               <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkRays" type="checkbox" checked class="accent-[var(--primary)]" />IR Rays</label>
               <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkGlintRays" type="checkbox" checked class="accent-[var(--primary)]" />Glints</label>
               <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkGrid" type="checkbox" checked class="accent-[var(--primary)]" />Grid</label>
               <button id="btnToggleTable" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--background)]">XYZ Table ▾</button>
+            </div>
+          </div>
+
+          <!-- CAD STEP (.step / .stp) Import & 6-DOF Alignment Toolbar -->
+          <div class="bg-[var(--background)] border border-[var(--border)] rounded px-2.5 py-2 space-y-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-[var(--foreground)]">CAD STEP Overlay (.step / .stp)</span>
+                <label class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer hover:opacity-90">
+                  Import .STEP / .STP
+                  <input id="fileStepInput" type="file" accept=".step,.stp,.STEP,.STP" class="hidden" />
+                </label>
+                <button id="btnLoadSampleStep" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Sample Housing (.step)</button>
+                <button id="btnClearStep" class="hidden px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Clear</button>
+              </div>
+              <span id="stepStatus" class="font-mono text-[11px] text-[var(--muted-foreground)]">Drop .step/.stp onto 3D CAD canvas or click Import</span>
+            </div>
+
+            <!-- 6-DOF STEP Alignment Controls (Shown when a STEP model is loaded) -->
+            <div id="stepAlignPanel" class="hidden pt-2 border-t border-[var(--border)] space-y-2">
+              <div class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2 text-[11px]">
+                <label class="block">
+                  <div class="flex justify-between text-[var(--muted-foreground)]"><span>Off X</span><span id="vStepOx" class="font-mono text-[var(--foreground)]">0.0</span></div>
+                  <input id="sStepOx" type="range" min="-50" max="50" step="0.5" value="0" class="w-full accent-[var(--primary)]" />
+                </label>
+                <label class="block">
+                  <div class="flex justify-between text-[var(--muted-foreground)]"><span>Off Y</span><span id="vStepOy" class="font-mono text-[var(--foreground)]">0.0</span></div>
+                  <input id="sStepOy" type="range" min="-50" max="50" step="0.5" value="0" class="w-full accent-[var(--primary)]" />
+                </label>
+                <label class="block">
+                  <div class="flex justify-between text-[var(--muted-foreground)]"><span>Off Z</span><span id="vStepOz" class="font-mono text-[var(--foreground)]">0.0</span></div>
+                  <input id="sStepOz" type="range" min="-50" max="50" step="0.5" value="0" class="w-full accent-[var(--primary)]" />
+                </label>
+                <label class="block">
+                  <div class="flex justify-between text-[var(--muted-foreground)]"><span>Rot X</span><span id="vStepRx" class="font-mono text-[var(--foreground)]">0°</span></div>
+                  <input id="sStepRx" type="range" min="-180" max="180" step="1" value="0" class="w-full accent-[var(--primary)]" />
+                </label>
+                <label class="block">
+                  <div class="flex justify-between text-[var(--muted-foreground)]"><span>Rot Y</span><span id="vStepRy" class="font-mono text-[var(--foreground)]">0°</span></div>
+                  <input id="sStepRy" type="range" min="-180" max="180" step="1" value="0" class="w-full accent-[var(--primary)]" />
+                </label>
+                <label class="block">
+                  <div class="flex justify-between text-[var(--muted-foreground)]"><span>Rot Z</span><span id="vStepRz" class="font-mono text-[var(--foreground)]">0°</span></div>
+                  <input id="sStepRz" type="range" min="-180" max="180" step="1" value="0" class="w-full accent-[var(--primary)]" />
+                </label>
+                <label class="block">
+                  <div class="flex justify-between text-[var(--muted-foreground)]"><span>Scale</span><span id="vStepScale" class="font-mono text-[var(--foreground)]">1.00×</span></div>
+                  <input id="sStepScale" type="range" min="0.1" max="4.0" step="0.05" value="1.0" class="w-full accent-[var(--primary)]" />
+                </label>
+                <label class="block">
+                  <div class="flex justify-between text-[var(--muted-foreground)]"><span>Alpha</span><span id="vStepAlpha" class="font-mono text-[var(--foreground)]">0.20</span></div>
+                  <input id="sStepAlpha" type="range" min="0.0" max="0.6" step="0.02" value="0.20" class="w-full accent-[var(--primary)]" />
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--muted-foreground)]">
+                <div class="flex items-center gap-3">
+                  <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkStepShaded" type="checkbox" checked class="accent-[var(--primary)]" />Shaded Faces</label>
+                  <label class="inline-flex items-center gap-1 cursor-pointer"><input id="chkStepEdges" type="checkbox" checked class="accent-[var(--primary)]" />B-Rep Edges</label>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button id="btnStepResetPose" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--secondary)]">Reset 6-DOF</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -294,8 +359,282 @@ const state = {
   chessSize: 42.0, chessN: 10, chessNumbers: true, chessVectors: true, chessTilt: false,
   // 3D CAD Orbit camera (azimuth deg, elevation deg, zoom px/mm, target XYZ mm)
   cadAzDeg: -33, cadElDeg: 16, cadZoom: 7.4, cadTarget: [1.5, -2.5, 16.0], cadPreset: "iso",
+  showStep: true, stepShaded: true, stepEdges: true,
+  stepModel: null, stepOx: 0, stepOy: 0, stepOz: 0, stepRx: 0, stepRy: 0, stepRz: 0, stepScale: 1.0, stepAlpha: 0.20,
   showVisRays: true, showFilms: true, showRays: true, showGlintRays: true, showGrid: true,
 };
+
+// ---------- CLIENT-SIDE ISO 10303-21 STEP (.step / .stp) PARSER ----------
+function buildEulerMat(rxDeg, ryDeg, rzDeg) {
+  const rx = rxDeg * Math.PI / 180, ry = ryDeg * Math.PI / 180, rz = rzDeg * Math.PI / 180;
+  const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry), cz = Math.cos(rz), sz = Math.sin(rz);
+  return [
+    [cy*cz, -cy*sz, sy],
+    [cx*sz + sx*sy*cz, cx*cz - sx*sy*sz, -sx*cy],
+    [sx*sz - cx*sy*cz, sx*cz + cx*sy*sz, cx*cy],
+  ];
+}
+function xformStepPt(p, R, sc, ox, oy, oz) {
+  const x = p[0]*sc, y = p[1]*sc, z = p[2]*sc;
+  return [R[0][0]*x + R[0][1]*y + R[0][2]*z + ox, R[1][0]*x + R[1][1]*y + R[1][2]*z + oy, R[2][0]*x + R[2][1]*y + R[2][2]*z + oz];
+}
+
+function parseStepTextJS(text, name) {
+  const cleaned = text.replace(/\/\*[\s\S]*?\*\//g, " ");
+  const mData = cleaned.match(/\bDATA\s*;([\s\S]*?)\bENDSEC\s*;/i);
+  const dataSec = mData ? mData[1] : cleaned;
+  // Split statements by ';' outside single quotes
+  const stmts = [];
+  let buf = "", inQ = false;
+  for (let i = 0; i < dataSec.length; i++) {
+    const ch = dataSec[i];
+    if (ch === "'") {
+      if (inQ && dataSec[i+1] === "'") { buf += "''"; i++; continue; }
+      inQ = !inQ; buf += ch;
+    } else if (ch === ";" && !inQ) {
+      const s = buf.trim(); if (s) stmts.push(s); buf = "";
+    } else buf += ch;
+  }
+  function parseArgs(str) {
+    const out = []; let i = 0, n = str.length;
+    const skip = () => { while (i < n && " \t\r\n".includes(str[i])) i++; };
+    function pVal() {
+      skip(); if (i >= n) return null;
+      const ch = str[i];
+      if (ch === "(") {
+        const arr = []; i++;
+        while (i < n) { skip(); if (str[i] === ")") { i++; break; } arr.push(pVal()); skip(); if (str[i] === ",") i++; }
+        return arr;
+      }
+      if (ch === "'") {
+        i++; let s = "";
+        while (i < n) {
+          if (str[i] === "'") { if (str[i+1] === "'") { s += "'"; i += 2; continue; } i++; break; }
+          s += str[i++];
+        }
+        return s;
+      }
+      if (ch === "#") {
+        const m = str.slice(i).match(/^#(\d+)/);
+        if (m) { i += m[0].length; return { ref: parseInt(m[1], 10) }; }
+      }
+      if (ch === ".") {
+        const m = str.slice(i).match(/^\.([A-Za-z0-9_]+)\./);
+        if (m) { i += m[0].length; const u = m[1].toUpperCase(); return u === "T" ? true : (u === "F" ? false : { en: u }); }
+      }
+      if (ch === "$" || ch === "*") { i++; return null; }
+      const mNum = str.slice(i).match(/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?/);
+      if (mNum && (i + mNum[0].length >= n || " ,)\t\r\n".includes(str[i + mNum[0].length]))) {
+        i += mNum[0].length; return parseFloat(mNum[0]);
+      }
+      const mId = str.slice(i).match(/^[A-Za-z_][A-Za-z0-9_]*/);
+      if (mId) {
+        i += mId[0].length; skip();
+        if (str[i] === "(") { const inner = pVal(); return { ty: mId[0].toUpperCase(), v: inner }; }
+        return mId[0].toUpperCase();
+      }
+      const st = i; while (i < n && str[i] !== "," && str[i] !== ")") i++;
+      return str.slice(st, i).trim();
+    }
+    while (i < n) { skip(); if (i >= n) break; out.push(pVal()); skip(); if (str[i] === ",") i++; }
+    return out;
+  }
+  function parseCompound(body) {
+    let inner = body.trim();
+    if (inner.startsWith("(") && inner.endsWith(")")) inner = inner.slice(1, -1).trim();
+    const map = {}; let i = 0, n = inner.length;
+    while (i < n) {
+      while (i < n && " \t\r\n".includes(inner[i])) i++;
+      const m = inner.slice(i).match(/^[A-Za-z_][A-Za-z0-9_]*/);
+      if (!m) { i++; continue; }
+      const ty = m[0].toUpperCase(); i += m[0].length;
+      while (i < n && " \t\r\n".includes(inner[i])) i++;
+      if (inner[i] === "(") {
+        let d = 0, q = false, st = i + 1;
+        while (i < n) {
+          const ch = inner[i];
+          if (ch === "'") { if (q && inner[i+1] === "'") { i += 2; continue; } q = !q; }
+          else if (!q) { if (ch === "(") d++; else if (ch === ")") { d--; if (d === 0) { map[ty] = parseArgs(inner.slice(st, i)); i++; break; } } }
+          i++;
+        }
+      }
+    }
+    return map;
+  }
+
+  const ents = new Map();
+  let unitToMm = 1.0;
+  for (const st of stmts) {
+    const m = st.match(/^#(\d+)\s*=\s*([\s\S]+)$/);
+    if (!m) continue;
+    const id = parseInt(m[1], 10), rhs = m[2].trim();
+    if (rhs.startsWith("(")) {
+      const comp = parseCompound(rhs);
+      ents.set(id, ["COMPOUND", comp]);
+      if (comp.CONVERSION_BASED_UNIT && String(comp.CONVERSION_BASED_UNIT[0]).toUpperCase().includes("INCH")) unitToMm = 25.4;
+      else if (comp.SI_UNIT && comp.SI_UNIT.length >= 2) {
+        const pre = comp.SI_UNIT[0] && comp.SI_UNIT[0].en, u = comp.SI_UNIT[1] && comp.SI_UNIT[1].en;
+        if (u === "METRE") unitToMm = pre === "MILLI" ? 1.0 : (pre === "CENTI" ? 10.0 : (!pre ? 1000.0 : 1.0));
+      }
+    } else {
+      const mt = rhs.match(/^([A-Za-z_][A-Za-z0-9_]*)\s*\(([\s\S]*)\)$/);
+      if (mt) {
+        const ty = mt[1].toUpperCase(), args = parseArgs(mt[2]);
+        ents.set(id, [ty, args]);
+        if (ty === "CONVERSION_BASED_UNIT" && String(args[0]).toUpperCase().includes("INCH")) unitToMm = 25.4;
+        else if (ty === "SI_UNIT" && args.length >= 2 && args[1] && args[1].en === "METRE") {
+          const pre = args[0] && args[0].en;
+          unitToMm = pre === "MILLI" ? 1.0 : (pre === "CENTI" ? 10.0 : (!pre ? 1000.0 : 1.0));
+        }
+      }
+    }
+  }
+  const ref = v => (v && typeof v === "object" && "ref" in v) ? v.ref : null;
+  const norm = (v, fb) => { const l = Math.hypot(v[0], v[1], v[2]); return l > 1e-12 ? [v[0]/l, v[1]/l, v[2]/l] : fb; };
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const dist = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]);
+
+  const ptC = new Map(), dirC = new Map(), axC = new Map();
+  const getPt = id => {
+    if (id == null) return null; if (ptC.has(id)) return ptC.get(id);
+    const e = ents.get(id); if (!e || e[0] !== "CARTESIAN_POINT" || !Array.isArray(e[1][1])) return null;
+    const c = e[1][1], p = [(+c[0]||0)*unitToMm, (+c[1]||0)*unitToMm, (+c[2]||0)*unitToMm];
+    ptC.set(id, p); return p;
+  };
+  const getDir = id => {
+    if (id == null) return null; if (dirC.has(id)) return dirC.get(id);
+    const e = ents.get(id); if (!e || e[0] !== "DIRECTION" || !Array.isArray(e[1][1])) return null;
+    const c = e[1][1], d = norm([+c[0]||0, +c[1]||0, +c[2]||0], [0,0,1]);
+    dirC.set(id, d); return d;
+  };
+  const getAx2 = id => {
+    if (id == null) return [[0,0,0],[1,0,0],[0,1,0],[0,0,1]];
+    if (axC.has(id)) return axC.get(id);
+    const e = ents.get(id);
+    if (!e || (e[0] !== "AXIS2_PLACEMENT_3D" && e[0] !== "AXIS2_PLACEMENT_2D")) return [[0,0,0],[1,0,0],[0,1,0],[0,0,1]];
+    const o = getPt(ref(e[1][1])) || [0,0,0], zd = getDir(ref(e[1][2])) || [0,0,1];
+    const rx0 = getDir(ref(e[1][3])) || (Math.abs(zd[0]) < 0.8 ? [1,0,0] : [0,1,0]);
+    const dp = dot(rx0, zd);
+    let xd = [rx0[0]-dp*zd[0], rx0[1]-dp*zd[1], rx0[2]-dp*zd[2]];
+    if (Math.hypot(xd[0],xd[1],xd[2]) < 1e-8) { const fb = Math.abs(zd[0]) < 0.8 ? [1,0,0] : [0,1,0]; const d2 = dot(fb, zd); xd = [fb[0]-d2*zd[0], fb[1]-d2*zd[1], fb[2]-d2*zd[2]]; }
+    xd = norm(xd, [1,0,0]); const yd = norm(cross(zd, xd), [0,1,0]);
+    const res = [o, xd, yd, zd]; axC.set(id, res); return res;
+  };
+  const getVtx = id => {
+    if (id == null) return null; const e = ents.get(id); if (!e) return null;
+    if (e[0] === "VERTEX_POINT") return getPt(ref(e[1][1]));
+    if (e[0] === "CARTESIAN_POINT") return getPt(id);
+    return null;
+  };
+  function tessCurve(cid, p1, p2, sense) {
+    const e = cid != null ? ents.get(cid) : null;
+    if (!e) return (p1 && p2) ? [p1, p2] : null;
+    const [ty, args] = e;
+    if (ty === "LINE") return (p1 && p2) ? [p1, p2] : null;
+    if (ty === "CIRCLE" && args.length >= 3) {
+      const [o, xd, yd] = getAx2(ref(args[1])), r = (+args[2]||0)*unitToMm;
+      if (r <= 1e-7) return null;
+      const closed = !p1 || !p2 || dist(p1, p2) < Math.max(1e-3, r*1e-4);
+      const nSeg = 24, pts = [];
+      let a0 = 0, da = sense ? Math.PI*2 : -Math.PI*2;
+      if (closed && p1) { const rel = [p1[0]-o[0], p1[1]-o[1], p1[2]-o[2]]; a0 = Math.atan2(dot(rel, yd), dot(rel, xd)); }
+      else if (!closed) {
+        const r1 = [p1[0]-o[0], p1[1]-o[1], p1[2]-o[2]], r2 = [p2[0]-o[0], p2[1]-o[1], p2[2]-o[2]];
+        a0 = Math.atan2(dot(r1, yd), dot(r1, xd));
+        const a1 = Math.atan2(dot(r2, yd), dot(r2, xd));
+        let sweep = ((sense ? a1 - a0 : a0 - a1) % (Math.PI*2) + Math.PI*2) % (Math.PI*2);
+        if (sweep < 1e-5) sweep = Math.PI*2;
+        da = sense ? sweep : -sweep;
+      }
+      const steps = closed ? nSeg : Math.max(6, Math.ceil(nSeg * Math.abs(da) / (Math.PI*2)));
+      for (let k = 0; k <= steps; k++) {
+        const a = a0 + da*(k/steps), ca = Math.cos(a)*r, sa = Math.sin(a)*r;
+        pts.push([o[0]+ca*xd[0]+sa*yd[0], o[1]+ca*xd[1]+sa*yd[1], o[2]+ca*xd[2]+sa*yd[2]]);
+      }
+      if (!closed) { pts[0] = p1; pts[pts.length-1] = p2; }
+      return pts;
+    }
+    if (ty === "ELLIPSE" && args.length >= 4) {
+      const [o, xd, yd] = getAx2(ref(args[1])), a = (+args[2]||0)*unitToMm, b = (+args[3]||0)*unitToMm;
+      const pts = []; for (let k = 0; k <= 24; k++) { const th = (k/24)*Math.PI*2; pts.push([o[0]+a*Math.cos(th)*xd[0]+b*Math.sin(th)*yd[0], o[1]+a*Math.cos(th)*xd[1]+b*Math.sin(th)*yd[1], o[2]+a*Math.cos(th)*xd[2]+b*Math.sin(th)*yd[2]]); }
+      return pts;
+    }
+    if (ty === "POLYLINE" && Array.isArray(args[1])) {
+      const pts = args[1].map(v => getPt(ref(v))).filter(Boolean);
+      return pts.length >= 2 ? pts : null;
+    }
+    const ctrlRefs = (ty === "B_SPLINE_CURVE_WITH_KNOTS" && Array.isArray(args[2])) ? args[2]
+      : (ty === "COMPOUND" && args.B_SPLINE_CURVE && Array.isArray(args.B_SPLINE_CURVE[1])) ? args.B_SPLINE_CURVE[1] : null;
+    if (ctrlRefs) {
+      const ctrl = ctrlRefs.map(v => getPt(ref(v))).filter(Boolean);
+      if (ctrl.length >= 2) return sense ? ctrl : ctrl.slice().reverse();
+    }
+    return (p1 && p2) ? [p1, p2] : null;
+  }
+
+  const edgeCache = new Map(), edges = [];
+  for (const [id, [ty, args]] of ents.entries()) {
+    if (ty !== "EDGE_CURVE" || args.length < 4) continue;
+    const poly = tessCurve(ref(args[3]), getVtx(ref(args[1])), getVtx(ref(args[2])), typeof args[4] === "boolean" ? args[4] : true);
+    if (poly && poly.length >= 2) { edgeCache.set(id, poly); edges.push(poly); }
+  }
+  const getLoop = lid => {
+    const e = lid != null ? ents.get(lid) : null;
+    if (!e || e[0] !== "EDGE_LOOP" || !Array.isArray(e[1][1])) return null;
+    const pts = [];
+    for (const oeR of e[1][1]) {
+      const oe = ents.get(ref(oeR)); if (!oe || oe[0] !== "ORIENTED_EDGE") continue;
+      const poly = edgeCache.get(ref(oe[1][3])); if (!poly) continue;
+      const seg = (oe[1][4] === false) ? poly.slice().reverse() : poly;
+      for (let k = 0; k < seg.length; k++) {
+        if (!pts.length || dist(pts[pts.length-1], seg[k]) > 1e-4) pts.push(seg[k]);
+      }
+    }
+    if (pts.length > 2 && dist(pts[0], pts[pts.length-1]) < 1e-4) pts.pop();
+    return pts.length >= 3 ? pts : null;
+  };
+  function stitchRings(ra, rb) {
+    const k = Math.min(28, Math.max(ra.length, rb.length, 16)), out = [];
+    const rs = (arr, n) => { const o = []; for (let i = 0; i < n; i++) o.push(arr[Math.floor((i/n)*arr.length) % arr.length]); return o; };
+    const A = rs(ra, k), B0 = rs(rb, k), B1 = B0.slice().reverse();
+    let bestB = B0, bestC = 1e18;
+    for (const cand of [B0, B1]) {
+      let sh = 0, md = 1e18;
+      for (let i = 0; i < k; i++) { const d = dist(A[0], cand[i]); if (d < md) { md = d; sh = i; } }
+      const rolled = cand.slice(sh).concat(cand.slice(0, sh));
+      let c = 0; for (let i = 0; i < k; i++) c += dist(A[i], rolled[i]);
+      if (c < bestC) { bestC = c; bestB = rolled; }
+    }
+    for (let i = 0; i < k; i++) {
+      const j = (i + 1) % k;
+      out.push([A[i], A[j], bestB[j]], [A[i], bestB[j], bestB[i]]);
+    }
+    return out;
+  }
+  const tris = []; let faceCount = 0;
+  for (const [, [ty, args]] of ents.entries()) {
+    if (ty !== "ADVANCED_FACE" || args.length < 3 || !Array.isArray(args[1])) continue;
+    faceCount++;
+    const sEnt = ents.get(ref(args[2])), sTy = sEnt ? sEnt[0] : "";
+    const outL = [], inL = [];
+    for (const br of args[1]) {
+      const b = ents.get(ref(br)); if (!b || b[1].length < 2) continue;
+      const lp = getLoop(ref(b[1][1])); if (!lp) continue;
+      if (b[0] === "FACE_OUTER_BOUND") outL.push(lp); else inL.push(lp);
+    }
+    const allL = outL.concat(inL);
+    if ((sTy === "CYLINDRICAL_SURFACE" || sTy === "CONICAL_SURFACE" || sTy === "TOROIDAL_SURFACE") && allL.length === 2) {
+      for (const t of stitchRings(allL[0], allL[1])) tris.push(t);
+    } else if (sTy === "PLANE" && outL.length === 1 && inL.length === 1) {
+      for (const t of stitchRings(outL[0], inL[0])) tris.push(t);
+    } else if (allL.length >= 1) {
+      const lp = outL[0] || allL[0];
+      for (let k = 1; k < lp.length - 1; k++) tris.push([lp[0], lp[k], lp[k+1]]);
+    }
+  }
+  return { name, faces: faceCount, edges_n: edges.length, unit: unitToMm, edges, tris: tris.slice(0, 2200) };
+}
 
 const W = 320, H = 240, NATIVE_W = 640, NATIVE_H = 480;
 const cvCad = document.getElementById("cvCad"), ctxCad = cvCad.getContext("2d");
@@ -529,6 +868,42 @@ function drawCadView(sceneState) {
     drawSphereWire(cornC, 7.8, "rgba(56,189,248,0.65)");
     const apex = [cornC[0]+7.8*gaze[0], cornC[1]+7.8*gaze[1], cornC[2]+7.8*gaze[2]];
     drawPoly3D([eyeC, [apex[0]+5*gaze[0], apex[1]+5*gaze[1], apex[2]+5*gaze[2]]], "#38bdf8", null, 1.6);
+  }
+
+  // Imported CAD STEP mechanical housing/brackets (real-time 6-DOF transform)
+  if (state.showStep && state.stepModel) {
+    const sm = state.stepModel;
+    const R = buildEulerMat(state.stepRx, state.stepRy, state.stepRz);
+    const sc = state.stepScale, ox = state.stepOx, oy = state.stepOy, oz = state.stepOz;
+    if (state.stepShaded && sm.tris && sm.tris.length && state.stepAlpha > 0.005) {
+      ctxCad.save();
+      ctxCad.fillStyle = isLight ? `rgba(100,116,139,${state.stepAlpha})` : `rgba(148,163,184,${state.stepAlpha})`;
+      ctxCad.beginPath();
+      for (let ti = 0; ti < sm.tris.length; ti++) {
+        const tri = sm.tris[ti];
+        const p0 = projectCad(xformStepPt(tri[0], R, sc, ox, oy, oz));
+        const p1 = projectCad(xformStepPt(tri[1], R, sc, ox, oy, oz));
+        const p2 = projectCad(xformStepPt(tri[2], R, sc, ox, oy, oz));
+        ctxCad.moveTo(p0[0], p0[1]); ctxCad.lineTo(p1[0], p1[1]); ctxCad.lineTo(p2[0], p2[1]); ctxCad.closePath();
+      }
+      ctxCad.fill();
+      ctxCad.restore();
+    }
+    if (state.stepEdges && sm.edges && sm.edges.length) {
+      ctxCad.save();
+      ctxCad.strokeStyle = isLight ? "rgba(71,85,105,0.75)" : "rgba(203,213,225,0.72)";
+      ctxCad.lineWidth = 0.95;
+      ctxCad.beginPath();
+      for (let ei = 0; ei < sm.edges.length; ei++) {
+        const poly = sm.edges[ei];
+        for (let k = 0; k < poly.length; k++) {
+          const p = projectCad(xformStepPt(poly[k], R, sc, ox, oy, oz));
+          if (k === 0) ctxCad.moveTo(p[0], p[1]); else ctxCad.lineTo(p[0], p[1]);
+        }
+      }
+      ctxCad.stroke();
+      ctxCad.restore();
+    }
   }
 
   // Lens elements
@@ -1016,12 +1391,98 @@ document.querySelectorAll(".cad-preset").forEach(b => {
 });
 document.getElementById("cadZoomIn").addEventListener("click", () => { state.cadZoom = Math.min(32, state.cadZoom * 1.2); syncCadSliders(); if (lastSceneState) drawCadView(lastSceneState); });
 document.getElementById("cadZoomOut").addEventListener("click", () => { state.cadZoom = Math.max(3.5, state.cadZoom / 1.2); syncCadSliders(); if (lastSceneState) drawCadView(lastSceneState); });
+document.getElementById("chkStep").addEventListener("change", e => { state.showStep = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
 document.getElementById("chkVisRays").addEventListener("change", e => { state.showVisRays = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
 document.getElementById("chkFilms").addEventListener("change", e => { state.showFilms = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
 document.getElementById("chkRays").addEventListener("change", e => { state.showRays = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
 document.getElementById("chkGlintRays").addEventListener("change", e => { state.showGlintRays = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
 document.getElementById("chkGrid").addEventListener("change", e => { state.showGrid = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
 document.getElementById("btnToggleTable").addEventListener("click", () => { document.getElementById("xyzTableWrap").classList.toggle("hidden"); });
+
+// ---------- CAD STEP (.step / .stp) IMPORT & 6-DOF CONTROLS ----------
+function computeStepBBox(sm) {
+  let x0=1e9, y0=1e9, z0=1e9, x1=-1e9, y1=-1e9, z1=-1e9;
+  for (const poly of (sm.edges || [])) for (const p of poly) {
+    if (p[0]<x0) x0=p[0]; if (p[1]<y0) y0=p[1]; if (p[2]<z0) z0=p[2];
+    if (p[0]>x1) x1=p[0]; if (p[1]>y1) y1=p[1]; if (p[2]>z1) z1=p[2];
+  }
+  return x0 <= x1 ? [x1-x0, y1-y0, z1-z0] : [0, 0, 0];
+}
+function setActiveStepModel(sm) {
+  state.stepModel = sm;
+  const panel = document.getElementById("stepAlignPanel");
+  const btnClr = document.getElementById("btnClearStep");
+  const stEl = document.getElementById("stepStatus");
+  if (!sm) {
+    panel.classList.add("hidden");
+    btnClr.classList.add("hidden");
+    stEl.textContent = "Drop .step/.stp onto 3D CAD canvas or click Import";
+  } else {
+    state.showStep = true;
+    document.getElementById("chkStep").checked = true;
+    panel.classList.remove("hidden");
+    btnClr.classList.remove("hidden");
+    const [dx, dy, dz] = computeStepBBox(sm);
+    stEl.textContent = `${sm.name} · ${sm.faces} faces · ${sm.edges_n} edges · ${dx.toFixed(1)}×${dy.toFixed(1)}×${dz.toFixed(1)} mm`;
+  }
+  if (lastSceneState) drawCadView(lastSceneState);
+}
+function handleStepFile(file) {
+  if (!file) return;
+  const stEl = document.getElementById("stepStatus");
+  stEl.textContent = `Parsing ${file.name}...`;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = parseStepTextJS(String(reader.result || ""), file.name);
+      if (!parsed.edges.length && !parsed.tris.length) {
+        stEl.textContent = `No B-Rep edges/faces found in ${file.name}`;
+        return;
+      }
+      setActiveStepModel(parsed);
+    } catch (err) {
+      stEl.textContent = `STEP parse error: ${err && err.message ? err.message : err}`;
+    }
+  };
+  reader.readAsText(file);
+}
+document.getElementById("fileStepInput").addEventListener("change", e => {
+  if (e.target.files && e.target.files[0]) handleStepFile(e.target.files[0]);
+  e.target.value = "";
+});
+cvCad.addEventListener("dragover", e => { e.preventDefault(); cvCad.style.outline = "2px dashed #38bdf8"; });
+cvCad.addEventListener("dragleave", () => { cvCad.style.outline = ""; });
+cvCad.addEventListener("drop", e => {
+  e.preventDefault(); cvCad.style.outline = "";
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) handleStepFile(e.dataTransfer.files[0]);
+});
+document.getElementById("btnLoadSampleStep").addEventListener("click", () => {
+  if (LENS_DATA.sample_step) setActiveStepModel(LENS_DATA.sample_step);
+});
+document.getElementById("btnClearStep").addEventListener("click", () => setActiveStepModel(null));
+function bindStepSlider(id, valId, prop, fmt) {
+  const el = document.getElementById(id), vEl = document.getElementById(valId);
+  el.addEventListener("input", () => {
+    state[prop] = parseFloat(el.value);
+    vEl.textContent = fmt(state[prop]);
+    if (lastSceneState) drawCadView(lastSceneState);
+  });
+}
+bindStepSlider("sStepOx","vStepOx","stepOx",v=>v.toFixed(1));
+bindStepSlider("sStepOy","vStepOy","stepOy",v=>v.toFixed(1));
+bindStepSlider("sStepOz","vStepOz","stepOz",v=>v.toFixed(1));
+bindStepSlider("sStepRx","vStepRx","stepRx",v=>`${Math.round(v)}°`);
+bindStepSlider("sStepRy","vStepRy","stepRy",v=>`${Math.round(v)}°`);
+bindStepSlider("sStepRz","vStepRz","stepRz",v=>`${Math.round(v)}°`);
+bindStepSlider("sStepScale","vStepScale","stepScale",v=>`${v.toFixed(2)}×`);
+bindStepSlider("sStepAlpha","vStepAlpha","stepAlpha",v=>v.toFixed(2));
+document.getElementById("chkStepShaded").addEventListener("change", e => { state.stepShaded = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
+document.getElementById("chkStepEdges").addEventListener("change", e => { state.stepEdges = e.target.checked; if (lastSceneState) drawCadView(lastSceneState); });
+document.getElementById("btnStepResetPose").addEventListener("click", () => {
+  Object.assign(state, { stepOx: 0, stepOy: 0, stepOz: 0, stepRx: 0, stepRy: 0, stepRz: 0, stepScale: 1.0, stepAlpha: 0.20 });
+  [["sStepOx","vStepOx","0","0.0"],["sStepOy","vStepOy","0","0.0"],["sStepOz","vStepOz","0","0.0"],["sStepRx","vStepRx","0","0°"],["sStepRy","vStepRy","0","0°"],["sStepRz","vStepRz","0","0°"],["sStepScale","vStepScale","1.0","1.00×"],["sStepAlpha","vStepAlpha","0.20","0.20"]].forEach(([i,v,val,txt]) => { document.getElementById(i).value = val; document.getElementById(v).textContent = txt; });
+  if (lastSceneState) drawCadView(lastSceneState);
+});
 
 // Target & LED Controls
 function bindSlider(id, valId, prop, fmt, after) {

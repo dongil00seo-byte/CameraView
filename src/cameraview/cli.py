@@ -225,6 +225,30 @@ def main(argv: list[str] | None = None) -> int:
     p_cad.add_argument("--azim", type=float, default=-58.0, help="3D Iso azimuth angle (deg)")
     p_cad.add_argument("--target-xyz", type=float, nargs=3, default=None, metavar=("X", "Y", "Z"))
     p_cad.add_argument("--span-mm", type=float, default=35.0, help="Half-span around target-xyz (mm)")
+    p_cad.add_argument(
+        "--step",
+        type=Path,
+        action="append",
+        default=None,
+        help="Optional mechanical CAD STEP (.step/.stp) file(s) to overlay in 3D XYZ CAD view",
+    )
+    p_cad.add_argument(
+        "--step-offset",
+        type=float,
+        nargs=3,
+        default=(0.0, 0.0, 0.0),
+        metavar=("DX", "DY", "DZ"),
+        help="STEP translation offset in Eye global XYZ (mm)",
+    )
+    p_cad.add_argument(
+        "--step-rot",
+        type=float,
+        nargs=3,
+        default=(0.0, 0.0, 0.0),
+        metavar=("RX", "RY", "RZ"),
+        help="STEP Euler rotation in degrees (RX, RY, RZ)",
+    )
+    p_cad.add_argument("--step-scale", type=float, default=1.0, help="Uniform scale multiplier for STEP model")
     p_cad.add_argument("--out", type=Path, default=Path("outputs/moohan_cad.png"))
 
     args = parser.parse_args(argv)
@@ -324,10 +348,28 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "cad":
+        from .step_loader import check_step_ray_clearance, load_step_file
+
         system = parse_seq_file(args.lens)
         eye = EyeParams(gaze_yaw_deg=args.gaze_yaw, gaze_pitch_deg=args.gaze_pitch)
+        step_palette = ["#94a3b8", "#fb7185", "#2dd4bf", "#c084fc"]
+        step_models = []
+        if args.step:
+            for si, spath in enumerate(args.step):
+                sm = load_step_file(
+                    spath,
+                    offset_xyz_mm=tuple(args.step_offset),
+                    rot_xyz_deg=tuple(args.step_rot),
+                    scale=args.step_scale,
+                    color_hint=step_palette[si % len(step_palette)],
+                )
+                step_models.append(sm)
         layout = extract_3d_mechanical_layout(
-            system, wavelength_nm=args.wavelength, eye=eye, leds=default_ir_led_ring(8)
+            system,
+            wavelength_nm=args.wavelength,
+            eye=eye,
+            leds=default_ir_led_ring(8),
+            step_models=step_models,
         )
         target = tuple(args.target_xyz) if args.target_xyz is not None else None
         out = save_cad_multiview_figure(
@@ -339,6 +381,17 @@ def main(argv: list[str] | None = None) -> int:
             span_mm=args.span_mm,
         )
         print(f"Saved 4-view 3D XYZ mechanical CAD drawing: {out}")
+        if step_models:
+            print("\nLoaded CAD STEP Models:")
+            for sm in step_models:
+                lo, hi = sm.bbox_min_xyz, sm.bbox_max_xyz
+                rep = check_step_ray_clearance(sm, layout.ray_paths)
+                status = "CLEAR" if rep.rays_clipped == 0 else f"CLIPPED ({rep.rays_clipped}/{rep.rays_checked} rays)"
+                print(
+                    f"  - {sm.name} ({sm.backend}): {sm.face_count} faces, {sm.edge_count} edges, "
+                    f"BBox X=[{lo[0]:.1f},{hi[0]:.1f}] Y=[{lo[1]:.1f},{hi[1]:.1f}] Z=[{lo[2]:.1f},{hi[2]:.1f}] mm | "
+                    f"Optical Clearance: {status}"
+                )
         print("\nGlobal Eye-Frame Surface Coordinates (mm):")
         print(f"{'Idx':>3}  {'Label':<24} {'X':>7} {'Y':>7} {'Z':>7}  {'CIR':>5}  {'Glass':<10} {'Coating'}")
         for sf in layout.surface_frames:

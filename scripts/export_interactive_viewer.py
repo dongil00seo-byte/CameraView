@@ -182,10 +182,50 @@ def pack_lens_for_interactive_cad(seq_path: Path) -> dict:
     }
 
 
-def build_interactive_html(pancake_seq: Path, baseline_seq: Path) -> str:
+def pack_step_for_interactive_cad(step_path: Path) -> dict | None:
+    """Pack a CAD STEP (.step/.stp) model into compact JSON for the interactive 3D HTML viewer."""
+    if not step_path.exists():
+        return None
+    from cameraview.step_loader import load_step_file
+
+    sm = load_step_file(step_path)
+    edges = []
+    for e in sm.edges_xyz:
+        # Subsample dense circle/spline polylines cleanly to keep HTML lightweight
+        step = 2 if len(e) > 28 else 1
+        pts = [[round(float(v), 2) for v in pt] for pt in e[::step]]
+        if step > 1 and not np.allclose(e[-1], e[::step][-1]):
+            pts.append([round(float(v), 2) for v in e[-1]])
+        edges.append(pts)
+    # Subsample triangles slightly if extremely dense (>1500 tris) to preserve 60fps canvas rendering
+    tris_arr = sm.triangles_xyz
+    if len(tris_arr) > 1500:
+        idx = np.linspace(0, len(tris_arr) - 1, 1500, dtype=int)
+        tris_arr = tris_arr[idx]
+    tris = [
+        [[round(float(v), 2) for v in pt] for pt in tri]
+        for tri in tris_arr
+    ]
+    return {
+        "name": f"{step_path.name}",
+        "parts": sm.part_names,
+        "faces": sm.face_count,
+        "edges_n": sm.edge_count,
+        "unit": sm.unit_to_mm,
+        "edges": edges,
+        "tris": tris,
+    }
+
+
+def build_interactive_html(
+    pancake_seq: Path,
+    baseline_seq: Path,
+    sample_step: Path | None = None,
+) -> str:
     payload = {
         "pancake": pack_lens_for_interactive_cad(pancake_seq),
         "baseline": pack_lens_for_interactive_cad(baseline_seq),
+        "sample_step": pack_step_for_interactive_cad(sample_step) if sample_step else None,
     }
     template_path = Path(__file__).with_name("interactive_template.html")
     template = template_path.read_text(encoding="utf-8")
@@ -196,10 +236,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Export interactive 3D CAD + Phase 1 simulator HTML")
     parser.add_argument("--pancake", type=Path, default=Path("samples/moohan_pancake_ir_et.seq"))
     parser.add_argument("--baseline", type=Path, default=Path("samples/ir_et_baseline_no_pancake.seq"))
+    parser.add_argument("--step", type=Path, default=Path("samples/moohan_housing_holder.step"))
     parser.add_argument("--out", type=Path, default=Path("outputs/cameraview_interactive.html"))
     args = parser.parse_args()
 
-    html = build_interactive_html(args.pancake, args.baseline)
+    html = build_interactive_html(args.pancake, args.baseline, sample_step=args.step)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(html, encoding="utf-8")
     print(f"Exported interactive 3D CAD + Phase 1 simulator ({len(html) // 1024} KB): {args.out}")

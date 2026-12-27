@@ -24,8 +24,9 @@ Simulates how a **Visible-priority Pancake lens** degrades and distorts an **obl
    - SVD/PCA spatially-varying asymmetric PSF FFT convolution (PyTorch CUDA accelerated when available, SciPy FFT on CPU)
    - Oblique RI / Pancake `.mul` IR transmission, detector aperture blur, optional IR CMOS shot/read noise
    - Real-time Glint displacement (`px`), lost-Glint detection, and pupil contour tracking
-4. **3D XYZ Mechanical & Optical CAD View (`src/cameraview/cad_layout.py`)**
+4. **3D XYZ Mechanical & Optical CAD View + STEP Import (`src/cameraview/cad_layout.py`, `step_loader.py`)**
    - Extracts exact global Eye-frame `(X, Y, Z)` mm coordinates for every `.seq` surface (Samsung/3M polarization-folded 3-lens Pancake `L1–L3` + `POL+HC`, `3M RP/APF`, `QWP2`, `HM 50/50`, `POL+QWP1`, OLEDoS microdisplay, lower-edge oblique IR camera `L1–L3`, Aperture Stop, IR CMOS Sensor, 3D Eyeball, IR LED ring, real 3-pass folded visible display rays, and IR skew/Glint bounce rays).
+   - **ISO 10303-21 CAD STEP (`.step` / `.stp`) Import**: Overlay external mechanical housings/brackets onto the 3D optical assembly (zero-dependency built-in ISO 10303-21 parser + optional OpenCASCADE `OCP` backend, 6-DOF alignment, and automated optical ray-vs-STEP clearance check) via CLI `--step` or browser drag-and-drop in the interactive HTML viewer.
    - Generates 4-view engineering CAD drawings (3D Isometric with arbitrary viewpoint control, Y-Z Side, X-Z Top, X-Y Front) and feeds the interactive 3D orbitable HTML CAD viewer.
 5. **FR-4 Verification Suite (`src/cameraview/verifier.py`)**
    - Verifies SVD energy (≥99.5%), 2D pattern PSNR (≥40 dB) & SSIM, and real-ray vs pipeline Glint centroid error (≤0.5 px RMS).
@@ -37,11 +38,14 @@ Simulates how a **Visible-priority Pancake lens** degrades and distorts an **obl
 ```bash
 pip install -e ".[dev]"
 
-# 1. Run unit, CAD, and FR-4 verification tests
+# 1. Run unit, CAD/STEP, and FR-4 verification tests
 pytest
 
-# 2. Export 4-view 3D XYZ mechanical & optical CAD drawing (with arbitrary 3D Iso viewpoint)
-cameraview cad samples/moohan_pancake_ir_et.seq --elev 24 --azim -45 --target-xyz 2 -4 20 --out outputs/moohan_cad.png
+# 2. Export 4-view 3D XYZ mechanical & optical CAD drawing (with optional .step/.stp housing overlay)
+cameraview cad samples/moohan_pancake_ir_et.seq \
+  --step samples/moohan_housing_holder.step \
+  --step-offset 0 0 0 --step-rot 0 0 0 \
+  --elev 24 --azim -45 --out outputs/moohan_cad_step.png
 
 # 3. Run FR-4 quantitative verification on the Moohan Pancake .seq sample
 cameraview verify samples/moohan_pancake_ir_et.seq
@@ -53,13 +57,14 @@ cameraview simulate samples/moohan_pancake_ir_et.seq --scene chess --chess-squar
 # 5. Export Windows Code V 26 FMA/PSF/TRA and IMS Ground Truth macros
 cameraview export-macro samples/moohan_pancake_ir_et.seq --out-dir outputs/codev_macros
 
-# 6. Export the self-contained 60fps interactive 3D CAD + Phase 1 HTML simulator
+# 6. Export the self-contained 60fps interactive 3D CAD + STEP + Phase 1 HTML simulator
 python3 scripts/export_interactive_viewer.py --out outputs/cameraview_interactive.html
 ```
 
 ---
 
-## Sample Prescriptions
+## Sample Prescriptions & Mechanical CAD
 
 - `samples/moohan_pancake_ir_et.seq`: Polarization-folded 3-lens Pancake (`L1 COP`, `L2 POLYCARB`, `L3 PMMA`; `Hard Protective Layer + Cleanup POL`, `3M RP / APF`, `QWP2`, curved `50/50 Half-Mirror`, `POL+QWP1` + `OLEDoS` at `Z=31.5 mm`) + lower-edge oblique 3-element IR ET camera (`XDE +4.2 mm`, `YDE -13.5 mm`, `Z=35.0 mm`, `ADE 21.45°`, `BDE 6.50°`, 850 nm, `.mul` IR coatings), grounded in Samsung Electronics (`US 2026/0267157 A1` / `WO 2025/095631 A1`, `US 2026/0390589 A1`) and 3M (`US 11,927,783 B2`, `US 10,747,003 B2`) patent architectures.
 - `samples/ir_et_baseline_no_pancake.seq`: Oblique IR ET camera baseline without the Pancake lens for instant Design A vs Design B distortion & Glint degradation benchmarking.
+- `samples/moohan_housing_holder.step`: Standards-compliant ISO 10303-21 AP214 mechanical housing STEP file (Pancake barrel + OLEDoS rear holding frame with lower IR optical cutout notch + tilted oblique IR camera barrel & mounting bracket).
