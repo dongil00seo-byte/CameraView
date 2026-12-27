@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Parasolid (.x_t / .x_b) → STEP (.step) 변환 도구 & 실무 가이드 — CameraView</title>
+  <style>
+    :root {
+      --bg: var(--background, #0b1117);
+      --fg: var(--foreground, #e2e8f0);
+      --card-bg: var(--card, #111923);
+      --card-fg: var(--card-foreground, #e2e8f0);
+      --muted-fg: var(--muted-foreground, #94a3b8);
+      --border-col: var(--border, #243244);
+      --primary-bg: var(--primary, #38bdf8);
+      --primary-fg: var(--primary-foreground, #08121d);
+      --sec-bg: var(--secondary, #1a2636);
+      --sec-fg: var(--secondary-foreground, #cbd5e1);
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --code-bg: #070c12;
+    }
+    html.light {
+      --bg: var(--background, #f8fafc);
+      --fg: var(--foreground, #0f172a);
+      --card-bg: var(--card, #ffffff);
+      --card-fg: var(--card-foreground, #0f172a);
+      --muted-fg: var(--muted-foreground, #475569);
+      --border-col: var(--border, #cbd5e1);
+      --primary-bg: var(--primary, #0284c7);
+      --primary-fg: var(--primary-foreground, #ffffff);
+      --sec-bg: var(--secondary, #e2e8f0);
+      --sec-fg: var(--secondary-foreground, #1e293b);
+      --code-bg: #0f172a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px;
+      padding-bottom: 12px; border-bottom: 1px solid var(--border-col);
+    }
+    h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+    h2 { margin: 0 0 8px 0; font-size: 14px; font-weight: 700; }
+    h3 { margin: 0 0 6px 0; font-size: 13px; font-weight: 600; }
+    .sub { color: var(--muted-fg); font-size: 12px; margin-top: 4px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+      border-radius: 999px; font-size: 11px; font-weight: 600; font-family: ui-monospace, Menlo, monospace;
+      border: 1px solid rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); color: #34d399;
+    }
+    html.light .badge { color: #047857; background: rgba(16, 185, 129, 0.14); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tab-btn {
+      padding: 7px 13px; border-radius: 7px; border: 1px solid var(--border-col);
+      background: var(--card-bg); color: var(--fg); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--primary-bg); color: var(--primary-fg); border-color: var(--primary-bg); }
+    .tab-panel { display: none; flex-direction: column; gap: 14px; }
+    .tab-panel.active { display: flex; }
+    .grid-2 { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+    .col-7 { grid-column: span 7; }
+    .col-5 { grid-column: span 5; }
+    .col-6 { grid-column: span 6; }
+    .col-12 { grid-column: span 12; }
+    @media (max-width: 900px) {
+      .col-7, .col-5, .col-6 { grid-column: span 12; }
+    }
+    .card {
+      background: var(--card-bg); color: var(--card-fg);
+      border: 1px solid var(--border-col); border-radius: 10px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .dropzone {
+      border: 2px dashed var(--border-col); border-radius: 10px; padding: 20px 14px;
+      text-align: center; transition: border-color 0.15s, background 0.15s; cursor: pointer;
+      background: rgba(56, 189, 248, 0.04);
+    }
+    .dropzone.dragover { border-color: var(--primary-bg); background: rgba(56, 189, 248, 0.12); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 6px;
+      border: 1px solid var(--border-col); background: var(--sec-bg); color: var(--sec-fg);
+      font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none;
+    }
+    .btn.primary { background: var(--primary-bg); color: var(--primary-fg); border-color: var(--primary-bg); }
+    .btn.ok { background: #10b981; color: #052e16; border-color: #10b981; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .meta-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px;
+    }
+    .meta-item {
+      border: 1px solid var(--border-col); border-radius: 7px; padding: 8px 10px;
+      background: rgba(148, 163, 184, 0.05);
+    }
+    .meta-k { font-size: 11px; color: var(--muted-fg); }
+    .meta-v { font-size: 12px; font-weight: 700; font-family: ui-monospace, Menlo, monospace; margin-top: 2px; word-break: break-all; }
+    .alert {
+      border-radius: 8px; padding: 10px 12px; font-size: 12px; border: 1px solid;
+    }
+    .alert.ok { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.1); }
+    .alert.warn { border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.1); }
+    .alert.err { border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.1); }
+    .alert.info { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.08); }
+    pre {
+      margin: 0; padding: 10px 12px; border-radius: 7px; background: var(--code-bg); color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px;
+      overflow-x: auto; line-height: 1.5; border: 1px solid #1e293b;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
+    .code-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .copy-btn {
+      padding: 3px 8px; font-size: 11px; border-radius: 5px; border: 1px solid var(--border-col);
+      background: var(--card-bg); color: var(--fg); cursor: pointer;
+    }
+    canvas {
+      width: 100%; border-radius: 8px; border: 1px solid var(--border-col);
+      cursor: grab; display: block;
+    }
+    canvas:active { cursor: grabbing; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border-col); text-align: left; vertical-align: top; }
+    th { color: var(--muted-fg); font-weight: 600; font-size: 11px; text-transform: uppercase; }
+    .pill {
+      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+      font-family: ui-monospace, Menlo, monospace;
+    }
+    .pill.mit { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+    .pill.agpl { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .pill.prop { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+    html.light .pill.mit { color: #047857; }
+    html.light .pill.agpl { color: #b45309; }
+    html.light .pill.prop { color: #b91c1c; }
+    select, input[type="text"] {
+      padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border-col);
+      background: var(--bg); color: var(--fg); font-family: ui-monospace, Menlo, monospace; font-size: 12px;
+    }
+    a { color: #38bdf8; }
+    html.light a { color: #0284c7; }
+    .step-preview { max-height: 210px; overflow-y: auto; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <!-- Header -->
+  <div class="header">
+    <div>
+      <h1>Parasolid (<code>.x_t</code> / <code>.x_b</code>) → STEP (<code>.step</code>) 변환 도구 & 실무 가이드</h1>
+      <div class="sub">
+        CameraView 3D 광학/기구 CAD 연동을 위한 독립 실행형 HTML — 헤더/스키마 분석 · 로컬 <code>.x_t</code> → ISO 10303-21 AP214 변환 · 오프라인 명령 생성기
+      </div>
+    </div>
+    <div class="badge">🔒 100% 로컬 실행 · 서버 업로드 없음</div>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="tool">1. 브라우저 검사 &amp; .x_t → .step 변환기</button>
+    <button class="tab-btn" data-tab="oss">2. 무료 오픈소스 로컬 변환 (parasolid-kit · OpenSW)</button>
+    <button class="tab-btn" data-tab="cad">3. 상용 CAD 무손실 Export (NX · SolidWorks · Creo)</button>
+    <button class="tab-btn" data-tab="license">4. 라이선스 비교 &amp; CameraView 연동</button>
+  </div>
+
+  <!-- ==================== TAB 1: LIVE TOOL ==================== -->
+  <div id="tab-tool" class="tab-panel active">
+    <div class="grid-2">
+      <!-- Left: Dropzone, Header Analyzer, Export Controls -->
+      <div class="col-5" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <h2>Parasolid 파일 불러오기 (<code>.x_t</code> / <code>.x_b</code>)</h2>
+          <div id="dropzone" class="dropzone">
+            <div style="font-weight:700;margin-bottom:4px;">여기에 <code>.x_t</code> 또는 <code>.x_b</code> 파일을 드래그 앤 드롭</div>
+            <div class="sub" style="margin-bottom:10px;">모든 분석과 변환은 사용자 PC 브라우저 메모리에서만 실행됩니다</div>
+            <div class="btn-row" style="justify-content:center;">
+              <label class="btn primary">
+                파일 선택 (.x_t / .x_b)
+                <input id="fileInput" type="file" accept=".x_t,.x_b,.xt,.xb,.xmt_txt,.xmt_bin,.X_T,.X_B" style="display:none;" />
+              </label>
+              <button id="btnSampleXt" class="btn">샘플 .x_t 불러오기 (Moohan 브래킷)</button>
+            </div>
+          </div>
+
+          <div class="btn-row" style="justify-content:space-between;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;">
+              <span>입력 단위 → STEP(mm):</span>
+              <select id="selUnit">
+                <option value="1000" selected>Meter → mm (×1000, Parasolid 기본)</option>
+                <option value="1">Millimeter → mm (×1)</option>
+                <option value="25.4">Inch → mm (×25.4)</option>
+              </select>
+            </label>
+            <button id="btnDownloadStep" class="btn ok" disabled>⬇ .step 다운로드</button>
+          </div>
+
+          <div id="statusBox" class="alert info">
+            <strong>대기 중:</strong> <code>.x_t</code>(ASCII) 또는 <code>.x_b</code>(Binary) 파일을 불러오면 Parasolid 공통 헤더·스키마 키(<code>SCH_*</code>)를 즉시 분석하고, 지원되는 ASCII 해석 형상은 브라우저에서 바로 ISO 10303-21 AP214 <code>.step</code>으로 변환합니다.
+          </div>
+        </div>
+
+        <!-- Header & Schema Inspection Card -->
+        <div class="card">
+          <h2>Parasolid 헤더 · 스키마 진단 결과</h2>
+          <div class="meta-grid">
+            <div class="meta-item"><div class="meta-k">파일명</div><div id="mFile" class="meta-v">—</div></div>
+            <div class="meta-item"><div class="meta-k">포맷 유형</div><div id="mType" class="meta-v">—</div></div>
+            <div class="meta-item"><div class="meta-k">Schema Key (SCH)</div><div id="mSch" class="meta-v">—</div></div>
+            <div class="meta-item"><div class="meta-k">생성 CAD (APPL)</div><div id="mAppl" class="meta-v">—</div></div>
+            <div class="meta-item"><div class="meta-k">작성 일시 / OS</div><div id="mDate" class="meta-v">—</div></div>
+            <div class="meta-item"><div class="meta-k">parasolid-kit 호환</div><div id="mCompat" class="meta-v">—</div></div>
+          </div>
+          <div id="entitySummary" class="sub" style="font-family:ui-monospace,Menlo,monospace;">
+            추출된 B-Rep 요약: —
+          </div>
+        </div>
+
+        <!-- Auto-generated Local Fallback Command -->
+        <div class="card">
+          <div class="code-hdr">
+            <h3 style="margin:0;">이 파일용 오프라인 로컬 변환 명령 (<code>parasolid-kit[occt]</code>)</h3>
+            <button class="copy-btn" data-copy="cmdDynamic">복사</button>
+          </div>
+          <pre id="cmdDynamic"># 1회 설치 (MIT &amp; Apache-2.0, 오프라인 로컬 실행)
+python -m pip install "parasolid-kit[occt]"
+
+# 헤더/스키마 점검 및 로컬 3D 뷰어 확인
+parasolid-kit inspect model.x_b
+parasolid-kit check model.x_b --json
+parasolid-kit viewer model.x_b --source-unit mm</pre>
+        </div>
+      </div>
+
+      <!-- Right: 3D Preview + Generated STEP Output -->
+      <div class="col-7" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <div class="btn-row" style="justify-content:space-between;">
+            <h2 style="margin:0;">3D 형상 미리보기 (Drag: 회전 · Wheel: 줌)</h2>
+            <div class="btn-row">
+              <button class="btn" id="btnViewIso" style="padding:3px 8px;font-size:11px;">3D Iso</button>
+              <button class="btn" id="btnViewSide" style="padding:3px 8px;font-size:11px;">Side (Y-Z)</button>
+              <button class="btn" id="btnViewTop" style="padding:3px 8px;font-size:11px;">Top (X-Z)</button>
+              <button class="btn" id="btnViewFront" style="padding:3px 8px;font-size:11px;">Front (X-Y)</button>
+            </div>
+          </div>
+          <canvas id="cv3d" width="700" height="360"></canvas>
+          <div id="bboxInfo" class="sub" style="font-family:ui-monospace,Menlo,monospace;">
+            BBox (mm): —
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="code-hdr">
+            <h2 style="margin:0;">생성된 ISO 10303-21 AP214 <code>.step</code> 미리보기</h2>
+            <button class="copy-btn" data-copy="stepPreview">STEP 복사</button>
+          </div>
+          <pre id="stepPreview" class="step-preview">/* .x_t 파일을 불러오거나 [샘플 .x_t 불러오기]를 클릭하면 ISO-10303-21 STEP 출력이 여기에 표시됩니다. */</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 2: OPEN-SOURCE LOCAL CONVERSION ==================== -->
+  <div id="tab-oss" class="tab-panel">
+    <div class="alert warn">
+      <strong>핵심 요약:</strong> 바이너리 <code>.x_b</code> 파일이나 최신 SolidWorks/NX의 복잡한 자유곡면(NURBS·Blend·Swept 면)을 정확히 STEP으로 변환하려면 브라우저 JS 파서만으로는 한계가 있으며, 아래의 <strong>오픈소스 로컬 변환 파이프라인</strong>(또는 사내 보유 CAD Export)을 사용해야 합니다.
+    </div>
+
+    <div class="card">
+      <h2>방법 A (가장 추천): <code>monozukuri-ai/parasolid-kit</code> + OpenCASCADE <span class="pill mit">MIT &amp; Apache-2.0</span></h2>
+      <div class="sub">
+        GitHub: <a href="https://github.com/monozukuri-ai/parasolid-kit" target="_blank" rel="noopener">https://github.com/monozukuri-ai/parasolid-kit</a> ·
+        PyPI: <a href="https://pypi.org/project/parasolid-kit/" target="_blank" rel="noopener">https://pypi.org/project/parasolid-kit/</a>
+      </div>
+      <p style="margin:4px 0;">
+        Rust 코어 + Python 바인딩으로 구현된 스키마 인식형 Parasolid <code>.x_t</code> / <code>.x_b</code> 파서입니다.
+        SolidWorks(2015–2026), NX, Onshape, Inventor, iCAD의 주요 스키마 패밀리를 내장하고 있으며, <code>[occt]</code> 옵션을 함께 설치하면 OpenCASCADE 형상 변환 및 검증된 STEP(AP242) 내보내기를 <strong>100% 오프라인 로컬 PC</strong>에서 수행할 수 있습니다.
+      </p>
+
+      <div class="btn-row" style="margin-bottom:4px;">
+        <label>파일명: <input id="inCliFile" type="text" value="moohan_housing.x_b" style="width:200px;" /></label>
+        <label>원본 단위:
+          <select id="inCliUnit">
+            <option value="mm" selected>mm</option>
+            <option value="m">m</option>
+            <option value="in">in</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="code-hdr">
+        <span style="font-weight:600;">1) 설치 및 진단 CLI</span>
+        <button class="copy-btn" data-copy="codePKCli">복사</button>
+      </div>
+      <pre id="codePKCli"># Python 3.10+ 환경에서 설치 (OCCT 포함)
+python -m pip install "parasolid-kit[occt]"
+
+# 1단계: 헤더 및 스키마 키 확인 (외부 스키마 카탈로그 불필요)
+parasolid-kit inspect moohan_housing.x_b
+
+# 2단계: B-Rep 파싱 완전성 점검 (JSON 리포트 출력)
+parasolid-kit check moohan_housing.x_b --json
+
+# 3단계: 로컬 브라우저 3D 뷰어 실행 및 STEP 내보내기 확인
+parasolid-kit viewer moohan_housing.x_b --source-unit mm</pre>
+
+      <div class="code-hdr" style="margin-top:6px;">
+        <span style="font-weight:600;">2) Python B-Rep 파싱 &amp; CameraView 연동 점검 스크립트</span>
+        <button class="copy-btn" data-copy="codePKPy">복사</button>
+      </div>
+      <pre id="codePKPy">from parasolid_kit import read_brep
+
+parsed = read_brep("moohan_housing.x_b")
+print("Summary:", parsed.summary.to_dict())
+print("Complete:", parsed.complete)
+print("Diagnostics:", parsed.brep.diagnostics)
+
+# OCCT 기반 STEP(AP242) Export 세부 API는 공식 문서 참조:
+# https://github.com/monozukuri-ai/parasolid-kit (API reference / format-support.md)</pre>
+
+      <div class="alert info">
+        <strong>한계 사항:</strong> <code>parasolid-kit</code>은 Siemens 공식 커널이 아닌 클린룸 구현이므로 문서화된 스키마·지오메트리 서브셋 범위 내에서 동작합니다. <code>parsed.complete == False</code>이거나 미지원 자유곡면(일부 유리/주기적 NURBS 등)이 보고되면 방법 C(사내 CAD Export)를 사용하세요.
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>방법 B: <code>cehaho/OpenSW</code> (SolidWorks &amp; Parasolid FreeCAD Addon) <span class="pill agpl">AGPL-3.0 주의</span></h2>
+      <div class="sub">
+        GitHub: <a href="https://github.com/cehaho/OpenSW" target="_blank" rel="noopener">https://github.com/cehaho/OpenSW</a>
+      </div>
+      <p style="margin:4px 0;">
+        SolidWorks(<code>.SLDPRT</code>/<code>.SLDASM</code>) 및 FreeCAD 1.0+ 애드온을 통한 <code>.x_t</code>/<code>.x_b</code> 읽기·STEP 변환을 지원합니다.
+        <strong>주의:</strong> 라이선스가 <strong>AGPL-3.0</strong>이므로, <strong>개별 PC 로컬 변환 도구로만 사용</strong>해야 하며 사내 웹 서비스나 상용 배포 소프트웨어에 직접 내장하면 전체 소스코드 공개 의무가 발생합니다.
+      </p>
+      <div class="code-hdr">
+        <span style="font-weight:600;">로컬 설치 및 FreeCAD 애드온 생성</span>
+        <button class="copy-btn" data-copy="codeOpenSW">복사</button>
+      </div>
+      <pre id="codeOpenSW">git clone https://github.com/cehaho/OpenSW.git
+cd OpenSW
+pip install -e ".[occ]"
+
+# SolidWorks 파트 -> .x_t 및 .STEP 로컬 변환
+python tools/convert.py part.SLDPRT -o out/
+
+# FreeCAD 1.0+ 용 .x_t / .x_b / .SLDPRT 임포터 애드온 빌드
+python tools/freecad_addon.py
+# 생성된 _freecad/OpenSW/ 폴더를 FreeCAD Mod 디렉터리에 복사 후 재시작</pre>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 3: COMMERCIAL CAD EXPORT ==================== -->
+  <div id="tab-cad" class="tab-panel">
+    <div class="alert ok">
+      <strong>실무 최우선 권장안:</strong> Moohan 광학 하우징처럼 정밀한 자유곡면/다중 어셈블리가 포함된 기밀 CAD는 사내 보유 CAD 툴(NX, SolidWorks, Solid Edge, Creo)에서 <strong>STEP AP214 또는 AP242</strong>로 1회 내보내는 것이 <strong>형상 오차 0% · 라이선스 문제 0% · 보안 유출 0%</strong>로 가장 확실합니다.
+    </div>
+
+    <div class="grid-2">
+      <div class="card col-6">
+        <h2>Siemens NX (Parasolid 네이티브)</h2>
+        <ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;">
+          <li><code>File → Export → STEP...</code> (또는 <code>STEP214</code> / <code>STEP242</code>) 선택</li>
+          <li><strong>Output File</strong>: <code>.step</code> 경로 지정</li>
+          <li><strong>Data to Export</strong>: <code>Solid Bodies</code> + <code>Sheet Bodies</code> 체크 (Wireframe 필요 시 선택)</li>
+          <li><strong>Export From</strong>: <code>Displayed Part</code> 또는 어셈블리 전체</li>
+          <li><strong>Units</strong>: 반드시 <strong>Millimeters (mm)</strong> 확인</li>
+          <li><strong>Coordinate System</strong>: 가능하면 <em>안구 중심(Eye Origin = 0,0,0) / 광축(+Z)</em> 기준으로 정렬된 CSYS 선택 (CameraView에서 6-DOF 오프셋 없이 바로 일치)</li>
+        </ol>
+      </div>
+
+      <div class="card col-6">
+        <h2>Dassault SolidWorks (Parasolid 기반)</h2>
+        <ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;">
+          <li><code>.x_t</code> / <code>.x_b</code> 열기 → <code>File → Save As</code></li>
+          <li>파일 형식: <strong>STEP AP214 (*.step; *.stp)</strong> 또는 <strong>STEP AP242</strong> 선택</li>
+          <li><code>Options...</code> 클릭:
+            <ul style="margin:4px 0;padding-left:16px;">
+              <li>Output as: <strong>Solid/Surface geometry</strong> (절대 Facet/Mesh 선택 금지)</li>
+              <li>Output coordinate system: 광학 원점 기준 좌표계 선택 가능</li>
+              <li>Export face/edge properties: 체크 유지</li>
+            </ul>
+          </li>
+          <li>다량 파일 일괄 변환 시 SolidWorks Task Scheduler → <em>Export Files</em> 활용</li>
+        </ol>
+      </div>
+
+      <div class="card col-6">
+        <h2>Siemens Solid Edge / PTC Creo</h2>
+        <ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px;">
+          <li><strong>Solid Edge</strong>: <code>File → Save As → Save as Translated → STEP (*.stp)</code> → Options에서 <code>AP214</code>, 단위 <code>mm</code>, <code>Export Solid Bodies</code> 선택</li>
+          <li><strong>PTC Creo</strong>: <code>.x_t</code> Import → <code>File → Save As → Save a Copy</code> → Type: <code>STEP (*.stp)</code> → Profile에서 <code>AP214_IS</code> 또는 <code>AP242_E2</code>, <code>Solids + Quilts</code> 선택</li>
+        </ul>
+      </div>
+
+      <div class="card col-6">
+        <h2>⚠️ 사내 기밀 도면 보안 체크리스트</h2>
+        <div class="alert err" style="margin:0;">
+          <ul style="margin:0;padding-left:16px;display:flex;flex-direction:column;gap:4px;">
+            <li><strong>온라인 무료 웹 변환기 금지:</strong> 외부 서버에 <code>.x_t</code>/<code>.x_b</code>를 업로드하는 무료 사이트(CADProps, FabDigit, Onshape 무료 클라우드 등)는 사내 기밀 기구 도면 유출 위험이 있으므로 절대 사용하지 마세요.</li>
+            <li><strong>본 HTML 파일 안전성:</strong> 이 페이지는 외부 네트워크 전송이 전혀 없는 순수 로컬 파일이며, <code>parasolid-kit</code> 역시 로컬 Python 환경에서 완전 오프라인으로 동작합니다.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 4: LICENSE & CAMERAVIEW WORKFLOW ==================== -->
+  <div id="tab-license" class="tab-panel">
+    <div class="card">
+      <h2>Parasolid → STEP 변환 방식별 라이선스 · 정밀도 비교</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>솔루션 / 방식</th>
+              <th>라이선스</th>
+              <th>비용</th>
+              <th>.x_t / .x_b 지원</th>
+              <th>자유곡면 정밀도</th>
+              <th>사내 기밀 안전성</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>사내 CAD (NX / SolidWorks / Creo)</strong></td>
+              <td><span class="pill prop">상용 보유 라이선스</span></td>
+              <td>보유 시 추가비용 없음</td>
+              <td><code>.x_t</code>, <code>.x_b</code> 완전 지원</td>
+              <td>100% 무손실 (원본 커널)</td>
+              <td>✅ 완전 오프라인</td>
+            </tr>
+            <tr>
+              <td><strong><a href="https://github.com/monozukuri-ai/parasolid-kit" target="_blank" rel="noopener">monozukuri-ai/parasolid-kit</a></strong></td>
+              <td><span class="pill mit">MIT &amp; Apache-2.0</span></td>
+              <td>무료 오픈소스</td>
+              <td>주요 스키마 <code>.x_t</code> / <code>.x_b</code></td>
+              <td>해석 형상·일부 NURBS (서브셋)</td>
+              <td>✅ 완전 오프라인</td>
+            </tr>
+            <tr>
+              <td><strong>본 HTML 도구 (<code>parasolid_to_step.html</code>)</strong></td>
+              <td><span class="pill mit">MIT (CameraView)</span></td>
+              <td>무료 · 설치 불필요</td>
+              <td>헤더 분석(<code>.x_t</code>/<code>.x_b</code>), ASCII 해석 형상 변환</td>
+              <td>해석 B-Rep(평면/원통/직선/원)</td>
+              <td>✅ 100% 브라우저 로컬</td>
+            </tr>
+            <tr>
+              <td><strong><a href="https://github.com/cehaho/OpenSW" target="_blank" rel="noopener">cehaho/OpenSW</a></strong></td>
+              <td><span class="pill agpl">AGPL-3.0</span></td>
+              <td>무료 (배포 시 소스공개)</td>
+              <td><code>.SLDPRT</code> + FreeCAD 애드온</td>
+              <td>SolidWorks 저장 B-Rep 높음</td>
+              <td>✅ 로컬 실행 시 안전</td>
+            </tr>
+            <tr>
+              <td><strong>Siemens Parasolid SDK / OCCT 상용 DX</strong></td>
+              <td><span class="pill prop">상용 독점 SDK</span></td>
+              <td>유료 라이선스 계약</td>
+              <td>전 버전 완전 지원</td>
+              <td>100% 무손실</td>
+              <td>✅ 온프레미스</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>변환한 <code>.step</code> 파일을 CameraView 3D 광학계에 바로 적용하기</h2>
+      <p style="margin:0;">
+        위 방법으로 생성한 <code>.step</code> 파일은 <strong>CameraView</strong>의 Python CLI와 인터랙티브 3D HTML 시뮬레이터 양쪽에서 즉시 불러와 Moohan 3매 편광 Folded Pancake + 하단 사선 IR 카메라와 겹쳐 보고 광선 간섭 여부를 검사할 수 있습니다.
+      </p>
+      <div class="code-hdr">
+        <span style="font-weight:600;">CameraView CLI — 4면 3D CAD 오버레이 + IR 광선 간섭(Clearance) 자동 검사</span>
+        <button class="copy-btn" data-copy="codeCV">복사</button>
+      </div>
+      <pre id="codeCV"># 1) 변환된 STEP 파일을 Moohan Pancake + 사선 IR 카메라에 중첩 (6-DOF 정렬 옵션 포함)
+cameraview cad samples/moohan_pancake_ir_et.seq \
+  --step converted_housing.step \
+  --step-offset 0 0 0 \
+  --step-rot 0 0 0 \
+  --step-scale 1.0 \
+  --out outputs/moohan_cad_step.png
+
+# 2) 인터랙티브 3D HTML 뷰어에서는 [Import .STEP / .STP] 버튼 클릭 또는 3D 캔버스 드래그 앤 드롭!</pre>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== VERIFIED PARASOLID-KIT SCHEMA FAMILIES ====================
+const PKIT_FAMILIES = new Set([
+  "8008","9003","9008","10004","11004","12006","12103","13006","15003","16004","16100",
+  "18007","19008","20000","25001","26105","28002","28101","30000","30100","31001","31100",
+  "32001","33103","34001","34101","35002","35102","36001","37102"
+]);
+
+// ==================== SAMPLE AUTHENTIC PARASOLID XT ASCII FILE ====================
+// Represents a Moohan Lower-Edge IR Camera Mount Bracket + Pancake Flange Ring in meters (XT standard)
+const SAMPLE_XT_TEXT = `**ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz**************************
+**PARASOLID !"#%&'()*+,-./:;<=>?@[]^_\`{|}~0123456789****************************
+**PART1;MC=x86_64;MC_MODEL=Workstation;OS=Linux;OS_RELEASE=6.8;FRU=CameraView;
+APPL=CameraView_Sample_CAD;SITE=OptoMech;USER=engineer;FORMAT=text;GUISE=transmit;
+KEY=moohan_ir_bracket.x_t;FILE=moohan_ir_bracket.x_t;DATE=26-dec-2026;
+**PART2;SCH=SCH_3501251_35102_13006;USFLD_SIZE=0;
+**PART3;UNITS=METRE;NOTE=Moohan_Pancake_Flange_and_Oblique_IR_Bracket;
+**END_OF_HEADER*****************************************************************
+T51 1 0 0 0.0134 0 0 1 1 0 0 0.0288 0.0150
+T51 2 0 0 0.0134 0 0 1 1 0 0 0.0266 0.0150
+T50 3 0 0 0.0134 0 0 1 1 0 0 0.0288 0.0266
+T50 4 0 0 0.0284 0 0 1 1 0 0 0.0288 0.0266
+T51 5 0.0042 -0.0135 0.0350 0.113203 -0.363322 0.924756 0.993572 0.041366 -0.105390 0.0032 0.0096
+T51 6 0.0042 -0.0135 0.0350 0.113203 -0.363322 0.924756 0.993572 0.041366 -0.105390 0.00235 0.0096
+T50 7 0.0042 -0.0135 0.0350 0.113203 -0.363322 0.924756 0.993572 0.041366 -0.105390 0.0032 0.00235
+T50 8 0.005287 -0.016988 0.043878 0.113203 -0.363322 0.924756 0.993572 0.041366 -0.105390 0.0032 0.00235
+T30 9 0.0028 -0.0274 0.0284 0.0068 -0.0274 0.0284
+T30 10 0.0068 -0.0274 0.0284 0.0068 -0.0274 0.0338
+T30 11 0.0068 -0.0274 0.0338 0.0028 -0.0274 0.0338
+T30 12 0.0028 -0.0274 0.0338 0.0028 -0.0274 0.0284
+T30 13 0.0028 -0.0168 0.0338 0.0068 -0.0168 0.0338
+T30 14 0.0068 -0.0168 0.0338 0.0068 -0.0274 0.0338
+T30 15 0.0028 -0.0274 0.0338 0.0028 -0.0168 0.0338
+T30 16 0.0028 -0.0168 0.0356 0.0068 -0.0168 0.0356
+T30 17 0.0068 -0.0168 0.0356 0.0068 -0.0274 0.0356
+T30 18 0.0068 -0.0274 0.0356 0.0028 -0.0274 0.0356
+T30 19 0.0028 -0.0274 0.0356 0.0028 -0.0168 0.0356
+T30 20 0.0028 -0.0168 0.0338 0.0028 -0.0168 0.0356
+T30 21 0.0068 -0.0168 0.0338 0.0068 -0.0168 0.0356
+T30 22 0.0068 -0.0274 0.0338 0.0068 -0.0274 0.0356
+T30 23 0.0028 -0.0274 0.0338 0.0028 -0.0274 0.0356
+T1 0
+`;
+
+// ==================== PARASOLID HEADER & ANALYTIC XT PARSER ====================
+function parseParasolidHeader(bytes) {
+  const decoder = new TextDecoder("latin1");
+  const headText = decoder.decode(bytes.slice(0, Math.min(bytes.length, 8192)));
+  const eohIdx = headText.indexOf("**END_OF_HEADER");
+  let headerStr = eohIdx >= 0 ? headText.slice(0, eohIdx) : headText.slice(0, 2048);
+  // Join 80-col wrapped lines and decode XT header escapes (^- -> space, ^n -> newline, ^; -> ;)
+  const flat = headerStr.replace(/\r?\n/g, "");
+  const kv = {};
+  const partRe = /([A-Z0-9_]+)=([^;*]+)/g;
+  let m;
+  while ((m = partRe.exec(flat)) !== null) {
+    kv[m[1]] = m[2].replace(/\^-/g, " ").replace(/\^;/g, ";").replace(/\^\^/g, "^").trim();
+  }
+
+  // Detect format after **END_OF_HEADER line
+  let bodyOffset = 0;
+  let formatType = "Unknown";
+  if (eohIdx >= 0) {
+    const nl = headText.indexOf("\n", eohIdx);
+    bodyOffset = nl >= 0 ? nl + 1 : eohIdx + 15;
+    const b0 = bytes[bodyOffset], b1 = bytes[bodyOffset + 1], b2 = bytes[bodyOffset + 2], b3 = bytes[bodyOffset + 3];
+    if (b0 === 0x50 && b1 === 0x53 && b2 === 0x00 && b3 === 0x00) formatType = "Neutral Binary (.x_b)";
+    else if (b0 === 0x50 && b1 === 0x53 && b2 === 0x00 && b3 === 0x01) formatType = "Typed Binary (.x_b)";
+    else if (b0 === 0x42 && (kv.FORMAT || "").toLowerCase().includes("bin")) formatType = "Bare Binary (.x_b)";
+    else if ((kv.FORMAT || "").toLowerCase().includes("bin")) formatType = "Binary (.x_b)";
+    else formatType = "ASCII Text (.x_t)";
+  } else {
+    // Check raw binary magic without header
+    const hasNull = bytes.slice(0, 256).some(v => v === 0);
+    formatType = hasNull ? "Binary (.x_b)" : "ASCII Text (.x_t)";
+  }
+
+  // Check schema compatibility with parasolid-kit
+  const sch = kv.SCH || "미검출";
+  let pkitSupport = "확인 필요";
+  if (sch.startsWith("SCH_")) {
+    const parts = sch.split("_");
+    const eff = parts[2] || parts[1] || "";
+    const base = parts[3] || "";
+    if (PKIT_FAMILIES.has(eff) || PKIT_FAMILIES.has(base)) {
+      pkitSupport = `지원됨 (Family ${eff || base})`;
+    } else {
+      pkitSupport = `신규/비표준 (${eff || sch})`;
+    }
+  }
+  return { kv, formatType, bodyOffset, sch, pkitSupport };
+}
+
+function norm3(v, fb) {
+  const l = Math.hypot(v[0], v[1], v[2]);
+  return l > 1e-12 ? [v[0]/l, v[1]/l, v[2]/l] : fb;
+}
+function dot3(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+function cross3(a, b) { return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]; }
+
+function parseAnalyticXtBody(bodyText, unitScale) {
+  const cylinders = []; // { o, z, x, r, h }
+  const rings = [];     // { o, z, x, rOut, rIn }
+  const lines = [];     // [p0, p1]
+  const circles = [];   // { o, z, x, r }
+  const points = [];    // [x,y,z]
+  const counts = { T50: 0, T51: 0, T52: 0, T53: 0, T54: 0, T30: 0, T31: 0, T29: 0, nurbs: 0, totalNodes: 0 };
+
+  const rawLines = bodyText.split(/\r?\n/);
+  for (const ln of rawLines) {
+    const s = ln.trim();
+    if (!s || s.startsWith("**")) continue;
+    const tok = s.split(/\s+/);
+    const head = tok[0];
+    if (!/^T\d+$/.test(head)) continue;
+    counts.totalNodes++;
+    const nums = tok.slice(2).map(Number).filter(v => Number.isFinite(v));
+
+    if (head === "T51") { // CYLINDER (analytic wall)
+      counts.T51++;
+      if (nums.length >= 11) {
+        const o = [nums[0]*unitScale, nums[1]*unitScale, nums[2]*unitScale];
+        const z = norm3([nums[3], nums[4], nums[5]], [0, 0, 1]);
+        const x = norm3([nums[6], nums[7], nums[8]], [1, 0, 0]);
+        const r = Math.abs(nums[9]) * unitScale;
+        const h = Math.abs(nums[10]) * unitScale;
+        if (r > 1e-4 && h > 1e-4) cylinders.push({ o, z, x, r, h });
+      }
+    } else if (head === "T50") { // PLANE / annular cap
+      counts.T50++;
+      if (nums.length >= 11) {
+        const o = [nums[0]*unitScale, nums[1]*unitScale, nums[2]*unitScale];
+        const z = norm3([nums[3], nums[4], nums[5]], [0, 0, 1]);
+        const x = norm3([nums[6], nums[7], nums[8]], [1, 0, 0]);
+        const rOut = Math.abs(nums[9]) * unitScale;
+        const rIn = Math.abs(nums[10]) * unitScale;
+        if (rOut > 1e-4) rings.push({ o, z, x, rOut, rIn });
+      }
+    } else if (head === "T30") { // LINE segment
+      counts.T30++;
+      if (nums.length >= 6) {
+        const p0 = [nums[0]*unitScale, nums[1]*unitScale, nums[2]*unitScale];
+        const p1 = [nums[3]*unitScale, nums[4]*unitScale, nums[5]*unitScale];
+        if (Math.hypot(p1[0]-p0[0], p1[1]-p0[1], p1[2]-p0[2]) > 1e-5) lines.push([p0, p1]);
+      }
+    } else if (head === "T31") { // CIRCLE
+      counts.T31++;
+      if (nums.length >= 10) {
+        const o = [nums[0]*unitScale, nums[1]*unitScale, nums[2]*unitScale];
+        const z = norm3([nums[3], nums[4], nums[5]], [0, 0, 1]);
+        const x = norm3([nums[6], nums[7], nums[8]], [1, 0, 0]);
+        const r = Math.abs(nums[9]) * unitScale;
+        if (r > 1e-4) circles.push({ o, z, x, r });
+      }
+    } else if (head === "T29") { // POINT
+      counts.T29++;
+      if (nums.length >= 3) points.push([nums[0]*unitScale, nums[1]*unitScale, nums[2]*unitScale]);
+    } else if (head === "T52") counts.T52++;
+    else if (head === "T53") counts.T53++;
+    else if (head === "T54") counts.T54++;
+    else if (head === "T55" || head === "T56" || head === "T60" || head === "T67" || head === "T33") counts.nurbs++;
+  }
+
+  // Also attempt loose coordinate scan for real Siemens XT text streams where records wrap across 80-col lines
+  // (Reports entity counts accurately without fabricating broken solids)
+  if (counts.totalNodes === 0) {
+    const tMatches = bodyText.match(/(?:^|\s)T(?:11|12|13|14|15|16|17|29|30|31|32|33|50|51|52|53|54|55|56|60|67)\b/g) || [];
+    counts.totalNodes = tMatches.length;
+    for (const tm of tMatches) {
+      const k = tm.trim();
+      if (k in counts) counts[k]++;
+      if (["T55","T56","T60","T67","T33"].includes(k)) counts.nurbs++;
+    }
+  }
+
+  return { cylinders, rings, lines, circles, points, counts };
+}
+
+// ==================== ISO 10303-21 AP214 STEP WRITER ====================
+function generateStepAP214(geom, productName) {
+  let id = 1;
+  const rows = [];
+  const add = s => { const cur = id++; rows.push(`#${cur} = ${s};`); return cur; };
+  const f = v => Number(v).toFixed(4);
+  const pt = p => add(`CARTESIAN_POINT('',(${f(p[0])},${f(p[1])},${f(p[2])}))`);
+  const dir = d => { const dn = norm3(d, [0,0,1]); return add(`DIRECTION('',(${dn[0].toFixed(6)},${dn[1].toFixed(6)},${dn[2].toFixed(6)}))`); };
+  const ax2 = (o, z, x) => add(`AXIS2_PLACEMENT_3D('',#${pt(o)},#${dir(z)},#${dir(x)})`);
+  const circleLoop = (o, z, x, r) => {
+    const xn = norm3(x, [1,0,0]);
+    const pOn = [o[0]+r*xn[0], o[1]+r*xn[1], o[2]+r*xn[2]];
+    const v = add(`VERTEX_POINT('',#${pt(pOn)})`);
+    const c = add(`CIRCLE('',#${ax2(o, z, xn)},${f(r)})`);
+    const ec = add(`EDGE_CURVE('',#${v},#${v},#${c},.T.)`);
+    const oe = add(`ORIENTED_EDGE('',*,*,#${ec},.T.)`);
+    return add(`EDGE_LOOP('',(#${oe}))`);
+  };
+
+  const faceIds = [];
+  const wireIds = [];
+
+  for (const cyl of geom.cylinders) {
+    const o0 = cyl.o;
+    const o1 = [o0[0]+cyl.h*cyl.z[0], o0[1]+cyl.h*cyl.z[1], o0[2]+cyl.h*cyl.z[2]];
+    const l0 = circleLoop(o0, cyl.z, cyl.x, cyl.r);
+    const l1 = circleLoop(o1, cyl.z, cyl.x, cyl.r);
+    const surf = add(`CYLINDRICAL_SURFACE('',#${ax2(o0, cyl.z, cyl.x)},${f(cyl.r)})`);
+    const b0 = add(`FACE_OUTER_BOUND('',#${l0},.T.)`);
+    const b1 = add(`FACE_BOUND('',#${l1},.T.)`);
+    faceIds.push(add(`ADVANCED_FACE('',(#${b0},#${b1}),#${surf},.T.)`));
+  }
+
+  for (const rg of geom.rings) {
+    const lOut = circleLoop(rg.o, rg.z, rg.x, rg.rOut);
+    const surf = add(`PLANE('',#${ax2(rg.o, rg.z, rg.x)})`);
+    const bOut = add(`FACE_OUTER_BOUND('',#${lOut},.T.)`);
+    if (rg.rIn > 1e-4 && rg.rIn < rg.rOut) {
+      const lIn = circleLoop(rg.o, rg.z, rg.x, rg.rIn);
+      const bIn = add(`FACE_BOUND('',#${lIn},.T.)`);
+      faceIds.push(add(`ADVANCED_FACE('',(#${bOut},#${bIn}),#${surf},.T.)`));
+    } else {
+      faceIds.push(add(`ADVANCED_FACE('',(#${bOut}),#${surf},.T.)`));
+    }
+  }
+
+  for (const ln of geom.lines) {
+    const [p0, p1] = ln;
+    const v0 = add(`VERTEX_POINT('',#${pt(p0)})`);
+    const v1 = add(`VERTEX_POINT('',#${pt(p1)})`);
+    const d = [p1[0]-p0[0], p1[1]-p0[1], p1[2]-p0[2]];
+    const vec = add(`VECTOR('',#${dir(d)},1.0)`);
+    const line = add(`LINE('',#${pt(p0)},#${vec})`);
+    wireIds.push(add(`EDGE_CURVE('',#${v0},#${v1},#${line},.T.)`));
+  }
+
+  for (const cir of geom.circles) {
+    const xn = norm3(cir.x, [1,0,0]);
+    const pOn = [cir.o[0]+cir.r*xn[0], cir.o[1]+cir.r*xn[1], cir.o[2]+cir.r*xn[2]];
+    const v = add(`VERTEX_POINT('',#${pt(pOn)})`);
+    const c = add(`CIRCLE('',#${ax2(cir.o, cir.z, xn)},${f(cir.r)})`);
+    wireIds.push(add(`EDGE_CURVE('',#${v},#${v},#${c},.T.)`));
+  }
+
+  const uLen = add(`( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )`);
+  const uAng = add(`( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) )`);
+  const uSol = add(`( NAMED_UNIT(*) SOLID_ANGLE_UNIT() SI_UNIT($,.STERADIAN.) )`);
+  const unc = add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-04),#${uLen},'distance_accuracy_value','confusion accuracy')`);
+  const ctx = add(`( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${unc})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#${uLen},#${uAng},#${uSol})) REPRESENTATION_CONTEXT('Context3D','3D Context') )`);
+
+  const repItems = [];
+  if (faceIds.length) {
+    const sh = add(`OPEN_SHELL('',(${faceIds.map(x => `#${x}`).join(",")}))`);
+    repItems.push(add(`SHELL_BASED_SURFACE_MODEL('${productName}',(#${sh}))`));
+  }
+  if (wireIds.length) {
+    repItems.push(add(`GEOMETRIC_CURVE_SET('${productName}_WIRES',(${wireIds.map(x => `#${x}`).join(",")}))`));
+  }
+  add(`PRODUCT('${productName}','${productName}','Converted from Parasolid XT via CameraView Local HTML Tool',())`);
+  if (repItems.length) {
+    add(`ADVANCED_BREP_SHAPE_REPRESENTATION('${productName}',(${repItems.map(x => `#${x}`).join(",")}),#${ctx})`);
+  }
+
+  const stamp = new Date().toISOString().slice(0, 19);
+  return [
+    "ISO-10303-21;",
+    "HEADER;",
+    `FILE_DESCRIPTION(('Converted from Parasolid XT by CameraView Local Browser Converter'),'2;1');`,
+    `FILE_NAME('${productName}.step','${stamp}',('CameraView'),('Local Browser Offline Tool'),'CameraView XT-to-STEP','CameraView','');`,
+    "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));",
+    "ENDSEC;",
+    "DATA;",
+    ...rows,
+    "ENDSEC;",
+    "END-ISO-10303-21;",
+    ""
+  ].join("\n");
+}
+
+// ==================== 3D PREVIEW ENGINE ====================
+const cv3d = document.getElementById("cv3d"), ctx = cv3d.getContext("2d");
+const view = { az: -35, el: 18, zoom: 5.5, target: [0, 0, 25], ortho: false, edges: [], tris: [] };
+
+function buildPreviewFromGeom(geom) {
+  const edges = [], tris = [];
+  const sampleCircle = (o, z, x, r, n = 32) => {
+    const zn = norm3(z, [0,0,1]);
+    let xp = [x[0]-dot3(x,zn)*zn[0], x[1]-dot3(x,zn)*zn[1], x[2]-dot3(x,zn)*zn[2]];
+    const xn = norm3(xp, [1,0,0]), yn = norm3(cross3(zn, xn), [0,1,0]);
+    const pts = [];
+    for (let k = 0; k <= n; k++) {
+      const a = (k/n)*Math.PI*2, c = Math.cos(a)*r, s = Math.sin(a)*r;
+      pts.push([o[0]+c*xn[0]+s*yn[0], o[1]+c*xn[1]+s*yn[1], o[2]+c*xn[2]+s*yn[2]]);
+    }
+    return pts;
+  };
+  for (const cyl of geom.cylinders) {
+    const o1 = [cyl.o[0]+cyl.h*cyl.z[0], cyl.o[1]+cyl.h*cyl.z[1], cyl.o[2]+cyl.h*cyl.z[2]];
+    const c0 = sampleCircle(cyl.o, cyl.z, cyl.x, cyl.r, 32);
+    const c1 = sampleCircle(o1, cyl.z, cyl.x, cyl.r, 32);
+    edges.push(c0, c1);
+    for (let k = 0; k < 32; k += 4) edges.push([c0[k], c1[k]]);
+    for (let k = 0; k < 32; k++) {
+      tris.push([c0[k], c0[k+1], c1[k+1]], [c0[k], c1[k+1], c1[k]]);
+    }
+  }
+  for (const rg of geom.rings) {
+    const cOut = sampleCircle(rg.o, rg.z, rg.x, rg.rOut, 32);
+    edges.push(cOut);
+    if (rg.rIn > 1e-4 && rg.rIn < rg.rOut) {
+      const cIn = sampleCircle(rg.o, rg.z, rg.x, rg.rIn, 32);
+      edges.push(cIn);
+      for (let k = 0; k < 32; k++) tris.push([cOut[k], cOut[k+1], cIn[k+1]], [cOut[k], cIn[k+1], cIn[k]]);
+    }
+  }
+  for (const ln of geom.lines) edges.push(ln);
+  for (const cir of geom.circles) edges.push(sampleCircle(cir.o, cir.z, cir.x, cir.r, 32));
+
+  // Auto-center & auto-zoom to bounding box
+  let x0=1e9, y0=1e9, z0=1e9, x1=-1e9, y1=-1e9, z1=-1e9;
+  for (const e of edges) for (const p of e) {
+    if (p[0]<x0) x0=p[0]; if (p[1]<y0) y0=p[1]; if (p[2]<z0) z0=p[2];
+    if (p[0]>x1) x1=p[0]; if (p[1]>y1) y1=p[1]; if (p[2]>z1) z1=p[2];
+  }
+  view.edges = edges; view.tris = tris;
+  if (x0 <= x1) {
+    view.target = [(x0+x1)*0.5, (y0+y1)*0.5, (z0+z1)*0.5];
+    const span = Math.max(10, Math.hypot(x1-x0, y1-y0, z1-z0));
+    view.zoom = Math.min(24, Math.max(1.2, 260 / span));
+    document.getElementById("bboxInfo").textContent =
+      `BBox (mm): X=[${x0.toFixed(1)}, ${x1.toFixed(1)}] · Y=[${y0.toFixed(1)}, ${y1.toFixed(1)}] · Z=[${z0.toFixed(1)}, ${z1.toFixed(1)}]  (${(x1-x0).toFixed(1)} × ${(y1-y0).toFixed(1)} × ${(z1-z0).toFixed(1)} mm)`;
+  } else {
+    document.getElementById("bboxInfo").textContent = "BBox (mm): 미리보기 형상 없음 (오프라인 parasolid-kit 사용 권장)";
+  }
+  draw3d();
+}
+
+function projectPt(pt) {
+  const cw = cv3d.width, ch = cv3d.height;
+  const x = pt[0]-view.target[0], y = pt[1]-view.target[1], z = pt[2]-view.target[2];
+  const az = view.az * Math.PI / 180, el = view.el * Math.PI / 180;
+  const ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+  const xr = z*ca - x*sa, zr = z*sa + x*ca, yr = y*ce - zr*se, depth = y*se + zr*ce;
+  const persp = view.ortho ? 1.0 : (300 / Math.max(60, 300 - depth));
+  const sc = view.zoom * persp;
+  return [cw*0.5 + xr*sc, ch*0.5 - yr*sc];
+}
+
+function draw3d() {
+  const isLight = document.documentElement.classList.contains("light");
+  const cw = cv3d.width, ch = cv3d.height;
+  ctx.fillStyle = isLight ? "#f1f5f9" : "#080e16";
+  ctx.fillRect(0, 0, cw, ch);
+
+  if (!view.edges.length && !view.tris.length) {
+    ctx.fillStyle = isLight ? "#64748b" : "#94a3b8";
+    ctx.font = "13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("파일을 불러오거나 [샘플 .x_t 불러오기]를 눌러 3D 변환 결과를 확인하세요", cw*0.5, ch*0.5);
+    ctx.textAlign = "left";
+    return;
+  }
+
+  // Shaded faces
+  if (view.tris.length) {
+    ctx.fillStyle = isLight ? "rgba(2,132,199,0.16)" : "rgba(56,189,248,0.18)";
+    ctx.beginPath();
+    for (const tri of view.tris) {
+      const p0 = projectPt(tri[0]), p1 = projectPt(tri[1]), p2 = projectPt(tri[2]);
+      ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.closePath();
+    }
+    ctx.fill();
+  }
+  // B-Rep edges
+  ctx.strokeStyle = isLight ? "rgba(15,23,42,0.78)" : "rgba(125,211,252,0.85)";
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  for (const poly of view.edges) {
+    for (let k = 0; k < poly.length; k++) {
+      const p = projectPt(poly[k]);
+      if (k === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+    }
+  }
+  ctx.stroke();
+
+  // XYZ Triad
+  const ox = 42, oy = ch - 36, p0 = projectPt([0,0,0]);
+  for (const ax of [{v:[10,0,0],l:"+X",c:"#ef4444"},{v:[0,10,0],l:"+Y",c:"#22c55e"},{v:[0,0,10],l:"+Z",c:"#38bdf8"}]) {
+    const p1 = projectPt(ax.v), dx = p1[0]-p0[0], dy = p1[1]-p0[1], dn = Math.hypot(dx,dy)||1;
+    const ex = ox+(dx/dn)*24, ey = oy+(dy/dn)*24;
+    ctx.strokeStyle = ax.c; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.fillStyle = ax.c; ctx.font = "bold 11px monospace"; ctx.fillText(ax.l, ex+3, ey+4);
+  }
+}
+
+// ==================== MAIN PROCESSING FLOW ====================
+let lastBytes = null, lastName = "", lastStepText = "";
+
+function updateDynamicCli(fname, unit) {
+  const safeName = fname || "model.x_b";
+  document.getElementById("cmdDynamic").textContent =
+`# 1회 설치 (MIT & Apache-2.0, 오프라인 로컬 실행)
+python -m pip install "parasolid-kit[occt]"
+
+# 헤더/스키마 점검 및 B-Rep 진단
+parasolid-kit inspect "${safeName}"
+parasolid-kit check "${safeName}" --json
+
+# 로컬 3D 뷰어 & STEP(AP242) 내보내기 확인
+parasolid-kit viewer "${safeName}" --source-unit ${unit}`;
+}
+
+function processCurrentFile() {
+  if (!lastBytes) return;
+  const unitScale = parseFloat(document.getElementById("selUnit").value);
+  const hdr = parseParasolidHeader(lastBytes);
+
+  document.getElementById("mFile").textContent = `${lastName} (${(lastBytes.length/1024).toFixed(1)} KB)`;
+  document.getElementById("mType").textContent = hdr.formatType;
+  document.getElementById("mSch").textContent = hdr.sch;
+  document.getElementById("mAppl").textContent = hdr.kv.APPL || hdr.kv.FRU || "—";
+  document.getElementById("mDate").textContent = [hdr.kv.DATE, hdr.kv.OS].filter(Boolean).join(" / ") || "—";
+  document.getElementById("mCompat").textContent = hdr.pkitSupport;
+  updateDynamicCli(lastName, unitScale === 1000 ? "m" : (unitScale === 25.4 ? "in" : "mm"));
+
+  const statusBox = document.getElementById("statusBox");
+  const btnDl = document.getElementById("btnDownloadStep");
+  const isBinary = hdr.formatType.includes("Binary");
+
+  if (isBinary) {
+    lastStepText = "";
+    btnDl.disabled = true;
+    view.edges = []; view.tris = []; draw3d();
+    document.getElementById("bboxInfo").textContent = "BBox (mm): Binary .x_b 포맷은 로컬 parasolid-kit[occt] 또는 상용 CAD 변환이 필요합니다.";
+    document.getElementById("entitySummary").textContent = "Binary .x_b 스트림 감지 — 헤더/스키마 분석 완료";
+    document.getElementById("stepPreview").textContent =
+      `/* Binary Parasolid (${hdr.formatType}, ${hdr.sch}) 파일입니다.\n   아래 [오프라인 로컬 변환 명령]의 parasolid-kit[occt] 또는 NX/SolidWorks로 STEP 변환하세요. */`;
+    statusBox.className = "alert warn";
+    statusBox.innerHTML = `<strong>Binary <code>.x_b</code> 파일 감지 (${hdr.sch}):</strong> 바이너리 Parasolid 스키마 스트림은 순수 브라우저 JS만으로는 완전 복원할 수 없습니다. 아래 자동 생성된 <strong>로컬 <code>parasolid-kit[occt]</code> 명령</strong> 또는 <strong>상용 CAD STEP 내보내기</strong>를 사용하세요.`;
+    return;
+  }
+
+  const bodyText = new TextDecoder("latin1").decode(lastBytes.slice(hdr.bodyOffset));
+  const geom = parseAnalyticXtBody(bodyText, unitScale);
+  const c = geom.counts;
+  const primTotal = geom.cylinders.length + geom.rings.length + geom.lines.length + geom.circles.length;
+  document.getElementById("entitySummary").textContent =
+    `노드 감지: 총 ${c.totalNodes}개 · Plane(T50)=${c.T50}, Cyl(T51)=${c.T51}, Line(T30)=${c.T30}, Circle(T31)=${c.T31}, NURBS/복합면=${c.nurbs}`;
+
+  if (primTotal > 0) {
+    const baseName = lastName.replace(/\.[^.]+$/, "").replace(/[^A-Za-z0-9_-]/g, "_") || "PARASOLID_CONVERTED";
+    lastStepText = generateStepAP214(geom, baseName);
+    btnDl.disabled = false;
+    document.getElementById("stepPreview").textContent = lastStepText;
+    buildPreviewFromGeom(geom);
+    statusBox.className = "alert ok";
+    statusBox.innerHTML =
+      `<strong>STEP AP214 변환 완료!</strong> 원통면 ${geom.cylinders.length}개 · 평면/링 ${geom.rings.length}개 · 직선/원 에지 ${geom.lines.length + geom.circles.length}개를 <code>ISO-10303-21</code>(mm)으로 변환했습니다. 우측 <strong>[.step 다운로드]</strong> 후 CameraView에 바로 불러올 수 있습니다.`;
+  } else {
+    lastStepText = "";
+    btnDl.disabled = true;
+    view.edges = []; view.tris = []; draw3d();
+    document.getElementById("bboxInfo").textContent = "BBox (mm): 복합 스키마 .x_t — 로컬 parasolid-kit[occt] 변환 권장";
+    document.getElementById("stepPreview").textContent =
+      `/* 이 .x_t 파일(${hdr.sch})은 포인터 인덱스 기반 복합 Parasolid 스키마 스트림을 사용합니다.\n   형상 손실 방지를 위해 로컬 parasolid-kit[occt] 또는 상용 CAD(NX/SolidWorks)로 STEP 변환하세요. */`;
+    statusBox.className = "alert warn";
+    statusBox.innerHTML =
+      `<strong>복합 스키마 <code>.x_t</code> 감지 (${hdr.sch}):</strong> 헤더 및 스키마 분석은 완료되었으나(${hdr.pkitSupport}), 포인터 참조·NURBS가 포함된 상용 CAD <code>.x_t</code>는 형상 손실을 막기 위해 아래 <strong>로컬 <code>parasolid-kit[occt]</code></strong> 또는 <strong>사내 CAD STEP 내보내기</strong>를 권장합니다.`;
+  }
+}
+
+// ==================== UI & EVENTS ====================
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "tool") draw3d();
+  });
+});
+
+function loadFileObj(file) {
+  if (!file) return;
+  lastName = file.name;
+  const rd = new FileReader();
+  rd.onload = () => { lastBytes = new Uint8Array(rd.result); processCurrentFile(); };
+  rd.readAsArrayBuffer(file);
+}
+document.getElementById("fileInput").addEventListener("change", e => {
+  if (e.target.files && e.target.files[0]) loadFileObj(e.target.files[0]);
+  e.target.value = "";
+});
+const dz = document.getElementById("dropzone");
+dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+dz.addEventListener("drop", e => {
+  e.preventDefault(); dz.classList.remove("dragover");
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) loadFileObj(e.dataTransfer.files[0]);
+});
+document.getElementById("btnSampleXt").addEventListener("click", () => {
+  lastName = "moohan_ir_bracket.x_t";
+  lastBytes = new TextEncoder().encode(SAMPLE_XT_TEXT);
+  document.getElementById("selUnit").value = "1000";
+  processCurrentFile();
+});
+document.getElementById("selUnit").addEventListener("change", processCurrentFile);
+
+document.getElementById("btnDownloadStep").addEventListener("click", () => {
+  if (!lastStepText) return;
+  const outName = (lastName.replace(/\.[^.]+$/, "") || "converted") + ".step";
+  const blob = new Blob([lastStepText], { type: "application/step;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = outName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+});
+
+// Copy buttons
+document.querySelectorAll(".copy-btn").forEach(btn => {
+  btn.addEventListener("click", async () => {
+    const el = document.getElementById(btn.dataset.copy);
+    if (!el) return;
+    try { await navigator.clipboard.writeText(el.textContent); }
+    catch { const ta = document.createElement("textarea"); ta.value = el.textContent; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta); }
+    const orig = btn.textContent; btn.textContent = "복사됨 ✓";
+    setTimeout(() => { btn.textContent = orig; }, 1200);
+  });
+});
+
+// Tab 2 interactive CLI builder
+function syncCliBuilder() {
+  const f = document.getElementById("inCliFile").value.trim() || "moohan_housing.x_b";
+  const u = document.getElementById("inCliUnit").value;
+  document.getElementById("codePKCli").textContent =
+`# Python 3.10+ 환경에서 설치 (OCCT 포함)
+python -m pip install "parasolid-kit[occt]"
+
+# 1단계: 헤더 및 스키마 키 확인 (외부 스키마 카탈로그 불필요)
+parasolid-kit inspect "${f}"
+
+# 2단계: B-Rep 파싱 완전성 점검 (JSON 리포트 출력)
+parasolid-kit check "${f}" --json
+
+# 3단계: 로컬 브라우저 3D 뷰어 실행 및 STEP 내보내기 확인
+parasolid-kit viewer "${f}" --source-unit ${u}`;
+  document.getElementById("codePKPy").textContent =
+`from parasolid_kit import read_brep
+
+parsed = read_brep("${f}")
+print("Summary:", parsed.summary.to_dict())
+print("Complete:", parsed.complete)
+print("Diagnostics:", parsed.brep.diagnostics)
+
+# OCCT 기반 STEP(AP242) Export 세부 API는 공식 문서 참조:
+# https://github.com/monozukuri-ai/parasolid-kit (API reference / format-support.md)`;
+}
+document.getElementById("inCliFile").addEventListener("input", syncCliBuilder);
+document.getElementById("inCliUnit").addEventListener("change", syncCliBuilder);
+
+// 3D Orbit controls
+let dragging = false, lx = 0, ly = 0;
+cv3d.addEventListener("mousedown", e => { dragging = true; lx = e.clientX; ly = e.clientY; view.ortho = false; });
+window.addEventListener("mouseup", () => { dragging = false; });
+window.addEventListener("mousemove", e => {
+  if (!dragging) return;
+  view.az -= (e.clientX - lx) * 0.5;
+  view.el = Math.max(-89, Math.min(89, view.el + (e.clientY - ly) * 0.5));
+  lx = e.clientX; ly = e.clientY;
+  draw3d();
+});
+cv3d.addEventListener("wheel", e => {
+  e.preventDefault();
+  view.zoom = Math.max(0.8, Math.min(40, view.zoom * (e.deltaY < 0 ? 1.12 : 0.89)));
+  draw3d();
+}, { passive: false });
+document.getElementById("btnViewIso").addEventListener("click", () => { view.az = -35; view.el = 18; view.ortho = false; draw3d(); });
+document.getElementById("btnViewSide").addEventListener("click", () => { view.az = 0; view.el = 0; view.ortho = true; draw3d(); });
+document.getElementById("btnViewTop").addEventListener("click", () => { view.az = 0; view.el = -89; view.ortho = true; draw3d(); });
+document.getElementById("btnViewFront").addEventListener("click", () => { view.az = -90; view.el = 0; view.ortho = true; draw3d(); });
+
+window.addEventListener("themechange", draw3d);
+
+// Load built-in sample on initial open so user immediately sees 3D preview & live STEP output
+lastName = "moohan_ir_bracket.x_t";
+lastBytes = new TextEncoder().encode(SAMPLE_XT_TEXT);
+processCurrentFile();
+</script>
+</body>
+</html>

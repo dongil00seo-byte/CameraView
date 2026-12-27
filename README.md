@@ -59,6 +59,9 @@ cameraview export-macro samples/moohan_pancake_ir_et.seq --out-dir outputs/codev
 
 # 6. Export the self-contained 60fps interactive 3D CAD + STEP + Phase 1 HTML simulator
 python3 scripts/export_interactive_viewer.py --out outputs/cameraview_interactive.html
+
+# 7. Open the standalone offline Parasolid (.x_t/.x_b) -> STEP converter & guide in any browser
+#    tools/parasolid_to_step.html (zero server upload, 100% local)
 ```
 
 ---
@@ -68,3 +71,4 @@ python3 scripts/export_interactive_viewer.py --out outputs/cameraview_interactiv
 - `samples/moohan_pancake_ir_et.seq`: Polarization-folded 3-lens Pancake (`L1 COP`, `L2 POLYCARB`, `L3 PMMA`; `Hard Protective Layer + Cleanup POL`, `3M RP / APF`, `QWP2`, curved `50/50 Half-Mirror`, `POL+QWP1` + `OLEDoS` at `Z=31.5 mm`) + lower-edge oblique 3-element IR ET camera (`XDE +4.2 mm`, `YDE -13.5 mm`, `Z=35.0 mm`, `ADE 21.45°`, `BDE 6.50°`, 850 nm, `.mul` IR coatings), grounded in Samsung Electronics (`US 2026/0267157 A1` / `WO 2025/095631 A1`, `US 2026/0390589 A1`) and 3M (`US 11,927,783 B2`, `US 10,747,003 B2`) patent architectures.
 - `samples/ir_et_baseline_no_pancake.seq`: Oblique IR ET camera baseline without the Pancake lens for instant Design A vs Design B distortion & Glint degradation benchmarking.
 - `samples/moohan_housing_holder.step`: Standards-compliant ISO 10303-21 AP214 mechanical housing STEP file (Pancake barrel + OLEDoS rear holding frame with lower IR optical cutout notch + tilted oblique IR camera barrel & mounting bracket).
+- `tools/parasolid_to_step.html`: Self-contained offline HTML tool & workflow guide for inspecting Parasolid (`.x_t`/`.x_b`) headers/schemas, converting analytic `.x_t` geometry to ISO 10303-21 AP214 `.step`, and generating local `parasolid-kit[occt]` / CAD export instructions.
