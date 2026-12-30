@@ -72,3 +72,4 @@ python3 scripts/export_interactive_viewer.py --out outputs/cameraview_interactiv
 - `samples/ir_et_baseline_no_pancake.seq`: Oblique IR ET camera baseline without the Pancake lens for instant Design A vs Design B distortion & Glint degradation benchmarking.
 - `samples/moohan_housing_holder.step`: Standards-compliant ISO 10303-21 AP214 mechanical housing STEP file (Pancake barrel + OLEDoS rear holding frame with lower IR optical cutout notch + tilted oblique IR camera barrel & mounting bracket).
 - `tools/parasolid_to_step.html`: Self-contained offline HTML tool & workflow guide for inspecting Parasolid (`.x_t`/`.x_b`) headers/schemas, converting analytic `.x_t` geometry to ISO 10303-21 AP214 `.step`, and generating local `parasolid-kit[occt]` / CAD export instructions.
+- `docs/WORK_HISTORY_AND_PROMPTS.md`: Complete chronological work history, user prompt log, commit timeline, patent references, and verification summary.
